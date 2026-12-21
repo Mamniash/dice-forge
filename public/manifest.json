@@ -1,0 +1,17 @@
+{
+  "name": "Dice Forge",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "author": "Mamniash",
+  "homepage_url": "https://github.com/Mamniash/dice-forge",
+  "icon": "/forge-icon.svg",
+  "description": "3D-кубики для Owlbear Rodeo, совместимые с Forge и Forge Combat Helper",
+  "action": {
+    "title": "Dice Forge",
+    "icon": "/forge-icon.svg",
+    "popover": "/",
+    "height": 700,
+    "width": 375
+  },
+  "background_url": "/background.html"
+}

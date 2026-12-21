@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseNotation, evaluateNotation } from "../src/forge/notation";
+
+function roll(notation: string, values: number[]) {
+  const plan = parseNotation(notation);
+  assert.equal(plan.physical.length, values.length);
+  return evaluateNotation(plan, "roll", Object.fromEntries(plan.physical.map((die, i) => [die.id, values[i]])));
+}
+
+test("Forge rolls and advantages keep the correct physical dice", () => {
+  const result = roll("2d20kh1+7", [3, 17]);
+  assert.equal(result.totalValue, 24);
+  assert.deepEqual(result.groups[0].dice.map(d => d.kept), [false, true]);
+  assert.equal(result.groups[0].total, 17);
+  assert.equal(roll("2d20kl1-1", [18, 5]).totalValue, 4);
+  assert.equal(roll("1d6+4", [6]).totalValue, 10);
+});
+
+test("Combat Helper batch saves return labels and unmodified individual group totals", () => {
+  const result = roll("2d20kh1#FC0+2, 2d20kl1#FC1-1, 1d20#FC2+5", [2, 19, 4, 18, 11]);
+  assert.deepEqual(result.groups.map(g => [g.description, g.diceType, g.total]), [["FC0", "d20", 19], ["FC1", "d20", 4], ["FC2", "d20", 11]]);
+  assert.deepEqual(result.groups.map((g, i) => g.total + [2, -1, 5][i]), [21, 3, 16]);
+  assert.equal(result.totalValue, 40);
+});
+
+test("multi-group arithmetic, parentheses, drop, repeat, d100 and d2/d3", () => {
+  assert.equal(roll("2*(3d6dl1+2)-1d4", [1, 4, 5, 3]).totalValue, 19);
+  assert.equal(roll("3#1d6", [1, 2, 3]).totalValue, 6);
+  assert.equal(roll("1d100", [0, 0]).totalValue, 100);
+  assert.equal(roll("1d100", [70, 5]).totalValue, 75);
+  assert.equal(roll("1d10", [0]).totalValue, 10);
+  assert.equal(roll("1d2+1d3", [6, 3]).totalValue, 4);
+  assert.equal(roll("3d6{Red} # Fire+2d6{White} # Ice", [1, 3, 6, 2, 3]).groups[0].description, "Fire");
+});
+
+test("bad requests fail without a fake result", () => {
+  assert.throws(() => parseNotation("1d20+garbage"));
+  assert.throws(() => parseNotation("101d20"));
+  assert.throws(() => parseNotation("51d100"));
+  assert.throws(() => parseNotation("2d20kh3"));
+  assert.throws(() => parseNotation("1d20,"));
+  assert.throws(() => evaluateNotation(parseNotation("1d20"), "id", {}), /не завершён/);
+  assert.throws(() => evaluateNotation(parseNotation("1d6/0"), "id", { "df-1-0": 3 }), /Некорректный/);
+});
