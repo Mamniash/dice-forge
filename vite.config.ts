@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, "index.html"),
         popover: resolve(__dirname, "popover.html"),
+        results: resolve(__dirname, "results.html"),
         background: resolve(__dirname, "background.html"),
       },
     },

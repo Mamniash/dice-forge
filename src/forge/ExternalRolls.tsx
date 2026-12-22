@@ -1,7 +1,7 @@
 import OBR, { Player } from "@owlbear-rodeo/sdk";
 import { Canvas, useThree } from "@react-three/fiber";
 import { Environment, OrthographicCamera } from "@react-three/drei";
-import { Box, Paper, Stack, Typography } from "@mui/material";
+import { Box } from "@mui/material";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DiceRoll } from "../dice/DiceRoll";
 import { AudioListenerProvider } from "../audio/AudioListenerProvider";
@@ -13,11 +13,10 @@ import { registerBridge, RollRequest, Transport } from "./bridge";
 import { evaluateNotation, RollPlan, RollResult } from "./notation";
 import { createPrivateRelay } from "./privateRelay";
 import { decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
-import { HistoryEntry, historyKey, isHistoryEntry, recordHistory } from "./history";
+import { HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory } from "./history";
 
 const VISUAL = getPluginId("external-visual");
 const SHOW_TIME = 2600;
-const TOAST_TIME = 6500;
 const ROLL_TIMEOUT = 25000;
 
 interface PendingRoll {
@@ -64,44 +63,19 @@ function DiceOverlay({ wire, onFinish }: { wire: VisualMessage; onFinish?: (id: 
   </Box>;
 }
 
-function ResultToasts({ entries }: { entries: HistoryEntry[] }) {
-  return <Stack data-testid="result-toasts" spacing={0.8} sx={{
-    position: "absolute", bottom: 76, left: 18, width: 280, maxWidth: "calc(100vw - 36px)", pointerEvents: "none",
-  }}>
-    {entries.map(entry => <Paper key={entry.id} elevation={5} sx={{ borderRadius: 2, px: 1.5, py: 1, overflow: "hidden", borderLeft: "3px solid", borderColor: "primary.main", bgcolor: "background.paper" }}>
-      <Stack direction="row" gap={1} alignItems="center">
-        <Box component="div" sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="subtitle2" noWrap>{entry.name}</Typography>
-          <Typography color="text.secondary" variant="caption" noWrap display="block">{entry.notation}</Typography>
-          {entry.target !== "everyone" && <Typography color="text.secondary" variant="caption">Скрытый бросок</Typography>}
-        </Box>
-        <Typography variant="h5" fontWeight={700}>{entry.total}</Typography>
-      </Stack>
-    </Paper>)}
-  </Stack>;
-}
-
 // Runs in an always-available, click-through Owlbear modal. The room remains interactive.
 export function ExternalRolls() {
   const [local, setLocal] = useState<VisualMessage | null>(null);
   const [remote, setRemote] = useState<VisualMessage | null>(null);
-  const [toasts, setToasts] = useState<HistoryEntry[]>([]);
   const pending = useRef<PendingRoll | null>(null);
   const lastVisual = useRef<VisualMessage | undefined>();
   const historyStorage = useRef("");
-  const toastTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const remoteReplayTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const active = local || remote;
   const isLocal = active === local;
 
   const publishEntry = useCallback((entry: HistoryEntry) => {
     if (historyStorage.current) recordHistory(historyStorage.current, entry);
-    setToasts(entries => [entry, ...entries.filter(item => item.id !== entry.id)].slice(0, 3));
-    clearTimeout(toastTimers.current.get(entry.id));
-    toastTimers.current.set(entry.id, setTimeout(() => {
-      setToasts(entries => entries.filter(item => item.id !== entry.id));
-      toastTimers.current.delete(entry.id);
-    }, TOAST_TIME));
   }, []);
 
   useEffect(() => {
@@ -131,8 +105,7 @@ export function ExternalRolls() {
     clearTimeout(current.timer);
     try {
       const result = evaluateNotation(current.plan, current.request.rollId, current.faces);
-      const entry: HistoryEntry = { id: current.wire.id, name: current.wire.name, notation: result.diceNotation, total: result.totalValue,
-        summary: result.rollSummary, target: current.request.rollTarget, timestamp: Date.now() };
+      const entry = entryFromResult(result, current.wire.name, current.request.rollTarget);
       const visual: VisualMessage = { ...current.wire, transforms: encodeTransforms(current.plan.physical, current.transforms),
         total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: entry };
       lastVisual.current = visual;
@@ -193,8 +166,7 @@ export function ExternalRolls() {
       };
       const privateRelay = createPrivateRelay(identity, payload => {
         const response = payload.response;
-        const entry: HistoryEntry = { id: response.rollId, name: response.rollAs || response.playerName, notation: response.result.diceNotation,
-          total: response.result.totalValue, summary: response.result.rollSummary, target: response.rollTarget, timestamp: Date.now() };
+        const entry = entryFromResult(response.result, response.rollAs || response.playerName, response.rollTarget);
         publishEntry(entry);
         if (!payload.visual) return;
         try {
@@ -228,15 +200,12 @@ export function ExternalRolls() {
     return () => {
       disposed = true; unregister?.(); offVisual?.(); closePrivate?.();
       fail(new Error("Dice Forge закрылся"));
-      for (const timer of toastTimers.current.values()) clearTimeout(timer);
       for (const timer of remoteReplayTimers.current.values()) clearTimeout(timer);
-      toastTimers.current.clear();
       remoteReplayTimers.current.clear();
     };
   }, [perform, fail, publishEntry]);
 
   return <Box component="div" sx={{ position: "fixed", inset: 0, pointerEvents: "none", background: "transparent", overflow: "hidden" }}>
     {active && active.dice.length > 0 && <DiceOverlay key={active.id} wire={active} onFinish={isLocal ? handleFace : undefined} />}
-    <ResultToasts entries={toasts} />
   </Box>;
 }

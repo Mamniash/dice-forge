@@ -10,4 +10,15 @@ OBR.onReady(() => {
     hidePaper: true,
     disablePointerEvents: true,
   });
+  OBR.popover.open({
+    id: getPluginId("results"),
+    url: "/results.html",
+    width: 172,
+    height: 45,
+    anchorOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
+    transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
+    disableClickAway: true,
+    hidePaper: true,
+    marginThreshold: 16,
+  });
 });
