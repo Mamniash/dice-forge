@@ -71,7 +71,11 @@ function loadBuffer(
   });
 }
 
-function loadBuffers() {
+let loading = false;
+
+export function loadBuffers() {
+  if (loading) return;
+  loading = true;
   const audioLoader = new THREE.AudioLoader();
 
   loadBuffer(heavyDice.a1, "HEAVY", "DICE", audioLoader);

@@ -2,15 +2,12 @@ import OBR from "@owlbear-rodeo/sdk";
 import { getPluginId } from "./plugin/getPluginId";
 
 OBR.onReady(() => {
-  OBR.popover.open({
-    id: getPluginId("popover"),
+  OBR.modal.open({
+    id: getPluginId("overlay"),
     url: "/popover.html",
-    width: 0,
-    height: 0,
-    anchorOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
-    transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
-    disableClickAway: true,
+    fullScreen: true,
+    hideBackdrop: true,
     hidePaper: true,
-    marginThreshold: 0,
+    disablePointerEvents: true,
   });
 });

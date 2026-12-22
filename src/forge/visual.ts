@@ -3,6 +3,7 @@ import type { DiceStyle } from "../types/DiceStyle";
 import type { DiceThrow } from "../types/DiceThrow";
 import type { DiceTransform } from "../types/DiceTransform";
 import type { PhysicalDie } from "./notation";
+import type { HistoryEntry } from "./history";
 
 export const STYLE_KEY = "com.mamniash.dice-forge/style";
 const styles = ["GALAXY", "GEMSTONE", "GLASS", "IRON", "NEBULA", "SUNRISE", "SUNSET", "WALNUT"];
@@ -54,6 +55,7 @@ export interface VisualMessage {
   total?: number;
   summary?: string;
   private?: boolean;
+  history?: HistoryEntry;
 }
 
 export function encodeThrows(dice: PhysicalDie[], throws: Record<string, DiceThrow>): string {

@@ -9,7 +9,9 @@ const ROOF_Y = WALL_THICKNESS + 1.5;
 const WALL_X = WALL_THICKNESS + 0.46; // Move the wall in a bit to account for the wood thickness
 const WALL_Z = WALL_THICKNESS + 0.96;
 
-export function TrayColliders(props: JSX.IntrinsicElements["group"]) {
+export function TrayColliders({ arena = false, ...props }: JSX.IntrinsicElements["group"] & { arena?: boolean }) {
+  const wallX = arena ? WALL_THICKNESS + 2.15 : WALL_X;
+  const wallZ = arena ? WALL_THICKNESS + 1.15 : WALL_Z;
   return (
     <group {...props}>
       {/* Floor of the tray */}
@@ -37,25 +39,25 @@ export function TrayColliders(props: JSX.IntrinsicElements["group"]) {
         {/* Bottom wall */}
         <CuboidCollider
           args={[WALL_SIZE, WALL_THICKNESS, WALL_SIZE]}
-          position={[0, FLOOR_Y, WALL_Z]}
+          position={[0, FLOOR_Y, wallZ]}
           rotation={[Math.PI / 2, 0, 0]}
         />
         {/* Top wall */}
         <CuboidCollider
           args={[WALL_SIZE, WALL_THICKNESS, WALL_SIZE]}
-          position={[0, FLOOR_Y, -WALL_Z]}
+          position={[0, FLOOR_Y, -wallZ]}
           rotation={[Math.PI / 2, 0, 0]}
         />
         {/* Right wall */}
         <CuboidCollider
           args={[WALL_SIZE, WALL_THICKNESS, WALL_SIZE]}
-          position={[WALL_X, FLOOR_Y, 0]}
+          position={[wallX, FLOOR_Y, 0]}
           rotation={[0, 0, Math.PI / 2]}
         />
         {/* Left wall */}
         <CuboidCollider
           args={[WALL_SIZE, WALL_THICKNESS, WALL_SIZE]}
-          position={[-WALL_X, FLOOR_Y, 0]}
+          position={[-wallX, FLOOR_Y, 0]}
           rotation={[0, 0, Math.PI / 2]}
         />
         {/* Roof */}

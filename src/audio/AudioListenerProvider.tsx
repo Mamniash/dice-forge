@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { useThree } from "@react-three/fiber";
 import React, { useContext, useEffect, useState } from "react";
+import { loadBuffers } from "./getAudioBuffer";
 
 const AudioListenerContext = React.createContext<
   THREE.AudioListener | undefined | null
@@ -9,9 +10,11 @@ const AudioListenerContext = React.createContext<
 export function AudioListenerProvider({
   children,
   volume,
+  autoStart = false,
 }: {
   children?: React.ReactNode;
   volume: number;
+  autoStart?: boolean;
 }) {
   const { camera } = useThree();
   const [listener, setListener] = useState<THREE.AudioListener | null>(null);
@@ -22,12 +25,18 @@ export function AudioListenerProvider({
         setListener(new THREE.AudioListener());
         window.removeEventListener("click", createListener);
       };
+      if (autoStart) {
+        createListener();
+        loadBuffers();
+        void THREE.AudioContext.getContext().resume().catch(() => {});
+        return;
+      }
       window.addEventListener("click", createListener);
       return () => {
         window.removeEventListener("click", createListener);
       };
     }
-  }, [listener]);
+  }, [listener, autoStart]);
 
   useEffect(() => {
     if (listener) {

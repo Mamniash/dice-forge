@@ -1,6 +1,6 @@
 {
   "name": "Dice Forge",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "manifest_version": 1,
   "author": "Mamniash",
   "homepage_url": "https://github.com/Mamniash/dice-forge",
@@ -10,8 +10,8 @@
     "title": "Dice Forge",
     "icon": "/forge-icon.svg",
     "popover": "/",
-    "height": 700,
-    "width": 375
+    "height": 480,
+    "width": 320
   },
   "background_url": "/background.html"
 }
