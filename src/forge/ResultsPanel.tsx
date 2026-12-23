@@ -19,7 +19,7 @@ const SOURCE = getPluginId("result-reroll");
 const FEED_WIDTH = 354;
 const LAUNCHER_WIDTH = 116;
 const DOCK_HEIGHT = 48;
-const MAX_HISTORY_HEIGHT = 208;
+const MAX_HISTORY_HEIGHT = 170;
 const FULL_HEIGHT = DOCK_HEIGHT + MAX_HISTORY_HEIGHT;
 const HISTORY_PAGE_SIZE = 24;
 const setPopoverWidth = (width: number) => OBR.popover.setWidth(POPOVER_ID, width);
