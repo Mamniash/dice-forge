@@ -195,9 +195,9 @@ export function ResultsPanel() {
 
   return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_WIDTH, height: DOCK_HEIGHT }}>
     <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
-      sx={{ position: "absolute", right: 0, bottom: DOCK_HEIGHT, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", px: 0.6 }}>
-      <Box component="div" ref={list} onScroll={loadOlder} data-testid="roll-feed" sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowAnchor: "none", px: 0.2, scrollbarGutter: "stable" }}>
-        <Stack alignItems="flex-end" sx={{ gap: "6px", minHeight: "100%", justifyContent: "flex-end", py: "2px" }}>
+      sx={{ position: "absolute", right: 0, bottom: DOCK_HEIGHT, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: 1.2 }}>
+      <Box component="div" ref={list} onScroll={loadOlder} data-testid="roll-feed" sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowAnchor: "none", pl: 0.4, direction: "rtl", scrollbarGutter: "stable" }}>
+        <Stack alignItems="flex-end" sx={{ gap: "6px", minHeight: "100%", justifyContent: "flex-end", direction: "ltr", py: "2px" }}>
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет бросков"}</Typography>
           </Paper>}
@@ -217,8 +217,8 @@ export function ResultsPanel() {
       <Paper elevation={3} sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper", width: DOCK_WIDTH - 3 }}>
         <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
-          sx={{ minHeight: 36, textTransform: "none", justifyContent: "center", px: 0.6, gap: 0.45 }}>
-          <Typography fontSize={12} fontWeight={650}>История</Typography>
+          sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45 }}>
+          <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
           {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
           <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
         </Button>
