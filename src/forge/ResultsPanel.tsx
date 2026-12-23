@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { Alert, Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
-import { alpha } from "@mui/material/styles";
+import { lighten } from "@mui/material/styles";
 import SimpleBar from "simplebar-react";
 import "simplebar-react/dist/simplebar.min.css";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
@@ -21,6 +21,8 @@ export const HISTORY_POPOVER_ID = getPluginId("results");
 export const FEED_WIDTH = 348;
 export const DOCK_WIDTH = 112;
 export const DOCK_HEIGHT = 48;
+// The result list has 2 px of bottom padding; this leaves a matching gap above and below the dock.
+const FEED_OFFSET = 42;
 const FEED_HEIGHT = 264;
 const HISTORY_PAGE_SIZE = 24;
 const SOURCE = getPluginId("result-reroll");
@@ -100,7 +102,7 @@ export function ResultsPanel() {
   const frame = useFrameSize();
   const [feedHeight, setFeedHeight] = useState(FEED_HEIGHT);
   const displayed = loaded && expanded;
-  const ready = displayed && frame.width >= FEED_WIDTH - 8 && frame.height >= feedHeight + DOCK_HEIGHT - 4;
+  const ready = displayed && frame.width >= FEED_WIDTH - 8 && frame.height >= feedHeight + FEED_OFFSET - 4;
   const lastId = useRef<string>();
   const initialized = useRef(false);
   const [arriving, setArriving] = useState<string>();
@@ -151,7 +153,7 @@ export function ResultsPanel() {
   }, [displayed, newestId, cleared]);
 
   useLayoutEffect(() => {
-    if (displayed) { resize(FEED_WIDTH, feedHeight + DOCK_HEIGHT); return; }
+    if (displayed) { resize(FEED_WIDTH, feedHeight + FEED_OFFSET); return; }
     const timerId = window.setTimeout(() => resize(DOCK_WIDTH, DOCK_HEIGHT), frame.height > DOCK_HEIGHT + 4 ? 180 : 0);
     return () => clearTimeout(timerId);
   }, [displayed, feedHeight, resize]);
@@ -198,11 +200,11 @@ export function ResultsPanel() {
 
   return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_WIDTH, height: DOCK_HEIGHT }}>
     <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
-      sx={{ position: "absolute", right: 0, bottom: DOCK_HEIGHT, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
+      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
       <SimpleBar className="df-history-scroll" autoHide={false} style={{ flex: 1, minHeight: 0, height: "100%" }}
         scrollableNodeProps={{ ref: list, onScroll: loadOlder, "data-testid": "roll-feed", style: { overflowAnchor: "none" } }}>
         <Stack alignItems="flex-end" sx={{ gap: "6px", flex: 1, justifyContent: "flex-end", py: "2px" }}>
-          {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px" }}>
+          {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет бросков"}</Typography>
           </Paper>}
           {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId}
@@ -213,12 +215,12 @@ export function ResultsPanel() {
     </Box>
     <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
       <Paper elevation={1} className={`df-dock-clear ${ready ? "df-dock-clear-visible" : ""}`} aria-hidden={!ready}
-        sx={{ borderRadius: "999px", bgcolor: theme => alpha(theme.palette.background.paper, 0.94), backgroundImage: "none" }}>
+        sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
         <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
           <IconButton aria-label="Очистить историю" disabled={!ready || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "999px" }}><DeleteOutlineIcon /></IconButton>
         </span></Tooltip>
       </Paper>
-      <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => alpha(theme.palette.background.paper, 0.94), backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
+      <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
         <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
           sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
@@ -245,7 +247,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
   return <Paper elevation={featured ? 4 : 2}
     className={`df-result-card ${featured ? "df-card-featured" : "df-card-compact"} ${arriving ? "df-card-arriving" : ""}`}
     data-testid="result-card" data-current={newest} sx={{ borderRadius: "10px", border: "1px solid", borderColor: "divider", borderLeft: "4px solid", borderLeftColor: color,
-      bgcolor: theme => alpha(theme.palette.background.paper, featured ? 1 : 0.94), backgroundImage: "none", overflow: "hidden", flexShrink: 0 }}>
+      bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, featured ? 0.075 : 0.05) : theme.palette.background.paper, backgroundImage: "none", overflow: "hidden", flexShrink: 0 }}>
     <Stack direction="row" alignItems="stretch" sx={{ height: "100%", px: featured ? 1.1 : 0.8, py: featured ? 0.75 : 0.45, gap: 0.7 }}>
       <Stack flex={1} minWidth={0} justifyContent="center" gap={0.35}>
         <Stack direction="row" alignItems="center" gap={0.5} sx={{ minWidth: 0 }}>
