@@ -13,13 +13,14 @@ OBR.onReady(() => {
   OBR.popover.open({
     id: getPluginId("results"),
     url: "/results.html",
-    width: 172,
-    height: 45,
-    anchorOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
+    width: 116,
+    height: 48,
+    anchorElementId: "grid-button",
+    anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
     transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
     disableClickAway: true,
     hidePaper: true,
-    // Keep the entire feed clear of Owlbear's right tool rail and bottom controls.
-    marginThreshold: 82,
+    // Align the dock to the native scene-control button.
+    marginThreshold: 12,
   });
 });
