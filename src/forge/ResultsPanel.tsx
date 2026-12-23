@@ -237,7 +237,7 @@ export function ResultsPanel() {
         scrollableNodeProps={{ ref: list, onScroll: loadOlder, "data-testid": "roll-feed", style: { overflowAnchor: "none" } }}>
         <Stack alignItems="flex-end" sx={{ gap: "6px", flex: 1, justifyContent: "flex-end", py: "2px" }}>
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
-            <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет бросков"}</Typography>
+            <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет записей"}</Typography>
           </Paper>}
           {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId}
             onReroll={reroll} onReplay={replay} busy={busy} />)}
@@ -256,6 +256,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
   const color = entry.color && /^#[0-9a-f]{3,8}$/i.test(entry.color) ? entry.color : "primary.main";
   const scope = { everyone: "", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" }[entry.target];
   const timestamp = new Date(entry.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const combat = entry.combat;
   const singleGroup = entry.groups?.length === 1 && !/[*/(),]/.test(entry.notation) && !entry.notation.trim().startsWith("-");
   const extra = singleGroup ? entry.total - entry.groups![0].total : 0;
   const toggle = () => setOverride(!expanded);
@@ -267,7 +268,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
     <Stack direction="row" alignItems="stretch" sx={{ height: "100%", px: featured ? 1.1 : 0.8, py: featured ? 0.75 : 0.45, gap: 0.7 }}>
       <Stack flex={1} minWidth={0} justifyContent="center" gap={0.35}>
         <Stack direction="row" alignItems="center" gap={0.5} sx={{ minWidth: 0 }}>
-          {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Скрытый бросок" sx={{ fontSize: 12, color: "text.secondary" }} />}
+          {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только для тебя" sx={{ fontSize: 12, color: "text.secondary" }} />}
           <Typography fontSize={featured ? 12 : 10} color={color} fontWeight={700} noWrap>{entry.name}</Typography>
           {scope && <Typography fontSize={10} color="text.secondary" noWrap>{scope}</Typography>}
           <Typography color="text.secondary" fontSize={10} noWrap sx={{ ml: "auto" }}>{timestamp}</Typography>
@@ -275,7 +276,14 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
         <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
           <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
             <Box component="div" sx={{ maxHeight: 42, overflowY: "auto", pt: 0.35, pb: 0.2 }}>
-              {entry.groups?.length ? <Stack spacing={0.35}>
+              {combat ? <Stack spacing={0.15}>
+                {combat.rows.map((row, index) => <Stack key={index} direction="row" alignItems="center" gap={0.5}>
+                  <Typography fontSize={11} noWrap title={row.name} sx={{ flex: 1 }}>{row.name}</Typography>
+                  <Typography fontSize={12} fontWeight={700} color={combat.kind === "saves" ? row.success ? "success.main" : "error.main" : "text.primary"}>
+                    {combat.kind === "saves" ? `${row.total} ${row.success ? "✓" : "×"}` : `${combat.kind === "undo" ? "+" : "−"}${row.damage}`}
+                  </Typography>
+                </Stack>)}
+              </Stack> : entry.groups?.length ? <Stack spacing={0.35}>
                 {entry.groups.map((group, index) => <Stack key={index} direction="row" spacing={0.35} alignItems="center" flexWrap="wrap" useFlexGap>
                   {group.label && <Typography color="text.secondary" fontSize={11}>{group.label}</Typography>}
                   {group.values.map(([value, kept], position) => <Box component="span" key={position} sx={{ minWidth: 22, height: 22, px: 0.35,
@@ -285,7 +293,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
                   {singleGroup && extra !== 0 && <Typography component="span" fontSize={13} fontWeight={650}>{extra > 0 ? `+ ${extra}` : `− ${Math.abs(extra)}`}</Typography>}
                 </Stack>)}
               </Stack> : <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>{entry.summary}</Typography>}
-              {entry.groups?.length && !singleGroup ? <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.5, fontSize: 11, color: "text.secondary", whiteSpace: "pre-wrap" }}>{entry.summary.replace(/ \| /g, "\n")}</Typography> : null}
+              {!combat && entry.groups?.length && !singleGroup ? <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.5, fontSize: 11, color: "text.secondary", whiteSpace: "pre-wrap" }}>{entry.summary.replace(/ \| /g, "\n")}</Typography> : null}
             </Box>
           </Box>
         </Box>
@@ -293,12 +301,12 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
           fontWeight={featured && expanded ? 400 : 650} noWrap title={entry.notation}>{entry.notation}</Typography>
       </Stack>
       <Box component="div" className="df-card-result" sx={{ flexShrink: 0, width: featured ? 89 : 82, borderLeft: featured ? "1px solid" : "none", borderColor: "divider" }}>
-        <Typography className="df-card-total" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>{entry.total}</Typography>
+        <Typography className="df-card-total" fontWeight={800} color={combat?.kind === "damage" ? "error.main" : combat?.kind === "undo" ? "success.main" : "primary.main"} sx={{ fontVariantNumeric: "tabular-nums", ...(combat && { fontSize: featured ? "26px !important" : "16px !important" }) }}>{combat?.kind === "saves" ? `${entry.total}/${combat.rows.length}` : entry.total}</Typography>
         <Stack direction="row" className="df-card-actions" spacing={0}>
-          <Tooltip title="Повторить бросок" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
+          {!combat && <Tooltip title="Повторить бросок" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
             <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}><RefreshIcon sx={{ fontSize: 16 }} /></IconButton>
-          </span></Tooltip>
-          {featured && <Tooltip title="Воспроизвести анимацию" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
+          </span></Tooltip>}
+          {featured && (!combat || entry.replay) && <Tooltip title="Воспроизвести анимацию" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
             <IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy || !entry.replay} onClick={() => onReplay(entry)}><PlayCircleOutlineIcon sx={{ fontSize: 16 }} /></IconButton>
           </span></Tooltip>}
           <Tooltip title={expanded ? "Свернуть карточку" : "Развернуть карточку"} enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener>

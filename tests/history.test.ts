@@ -19,3 +19,26 @@ test("only well-formed history entries are accepted from the room", () => {
   assert.equal(isHistoryEntry({ ...entry("one", 1), total: Infinity }), false);
   assert.equal(isHistoryEntry({ ...entry("one", 1), target: "unknown" }), false);
 });
+
+import { combatHistoryEntry } from "../src/forge/combatHistory";
+
+test("combat saves replace the matching raw roll in either message order", () => {
+  const raw = entry("save", 1);
+  const saves = combatHistoryEntry({ id: "save", kind: "saves", target: "everyone", timestamp: 2,
+    ability: "dex", dc: 15, rows: [{ name: "Ашёт", total: 15, success: true }, { name: "Гон", total: 10, success: false }] })!;
+  assert.equal(saves.total, 1);
+  assert.equal(saves.combat?.rows.length, 2);
+  assert.equal(mergeHistory([raw], saves)[0].combat?.kind, "saves");
+  assert.equal(mergeHistory([saves], raw)[0].combat?.kind, "saves");
+  assert.equal(isHistoryEntry(saves), false);
+});
+
+test("only valid combat rows enter the history and remote saves need no DC", () => {
+  const event = { id: "save", kind: "saves", target: "everyone", timestamp: 2, ability: "wis", rows: [{ name: "Hero", total: 15, success: true }] };
+  assert.ok(combatHistoryEntry(event));
+  assert.equal(combatHistoryEntry({ ...event, dc: 20 }), undefined);
+  assert.equal(combatHistoryEntry({ ...event, rows: [null] }), undefined);
+  const damage = combatHistoryEntry({ ...event, kind: "damage", rows: [{ name: "A", damage: 8 }, { name: "B", damage: 10 }] });
+  assert.equal(damage?.total, 18);
+  assert.equal(combatHistoryEntry({ ...event, kind: "undo", rows: [{ name: "A", damage: -1 }] }), undefined);
+});

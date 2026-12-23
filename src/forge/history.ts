@@ -1,3 +1,4 @@
+import type { CombatEvent, CombatRow } from "./combatHistory";
 import type { RollTarget } from "./bridge";
 import { getPluginId } from "../plugin/getPluginId";
 import type { RollResult } from "./notation";
@@ -24,6 +25,7 @@ export interface HistoryEntry {
   groups?: HistoryGroup[];
   color?: string;
   replay?: ReplayData;
+  combat?: { kind: CombatEvent["kind"]; rows: CombatRow[] };
 }
 
 export function entryFromResult(result: RollResult, name: string, target: RollTarget, timestamp = Date.now()): HistoryEntry {
@@ -50,6 +52,10 @@ export function readHistory(key: string): HistoryEntry[] {
 }
 
 export function mergeHistory(entries: HistoryEntry[], entry: HistoryEntry): HistoryEntry[] {
+  const previous = entries.find(item => item.id === entry.id);
+  // The detailed save event replaces its raw roll, even if messages arrive out of order.
+  if (previous?.combat && !entry.combat) entry = { ...previous, replay: previous.replay ?? entry.replay };
+  else if (entry.combat && previous) entry = { ...entry, replay: entry.replay ?? previous.replay };
   return [entry, ...entries.filter(item => item.id !== entry.id)]
     .sort((a, b) => b.timestamp - a.timestamp).slice(0, 100);
 }
@@ -65,7 +71,7 @@ export function recordHistory(key: string, entry: HistoryEntry) {
 export function isHistoryEntry(entry: unknown): entry is HistoryEntry {
   if (!entry || typeof entry !== "object") return false;
   const value = entry as HistoryEntry;
-  return typeof value.id === "string" && typeof value.name === "string" &&
+  return value.combat === undefined && typeof value.id === "string" && typeof value.name === "string" &&
     typeof value.notation === "string" && typeof value.summary === "string" &&
     Number.isFinite(value.total) && Number.isFinite(value.timestamp) &&
     ["everyone", "self", "dm", "gm_only"].includes(value.target) &&

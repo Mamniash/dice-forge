@@ -15,6 +15,7 @@ import { createPrivateRelay } from "./privateRelay";
 import { criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
 import { HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
 
+import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry } from "./combatHistory";
 import { ArenaShadows } from "./ArenaShadows";
 import "./criticalEffects.css";
 
@@ -164,6 +165,7 @@ export function ExternalRolls() {
     let disposed = false;
     let unregister: (() => void) | undefined;
     let offVisual: (() => void) | undefined;
+    let offCombat: (() => void) | undefined;
     let offReplay: (() => void) | undefined;
     let closePrivate: (() => void) | undefined;
     void (async () => {
@@ -205,6 +207,18 @@ export function ExternalRolls() {
           if (message.dice.length) setRemote(message);
         } catch (error) { console.warn("Dice Forge visual", error); }
       });
+      offCombat = OBR.broadcast.onMessage(COMBAT_HISTORY_CHANNEL, ({ data, connectionId: sender }) => {
+        const entry = combatHistoryEntry(data);
+        if (!entry) return;
+        if (sender === connectionId) {
+          if (role === "GM") publishEntry(entry);
+          return;
+        }
+        if (entry.target !== "everyone") return;
+        void transport.players().then(players => {
+          if (!disposed && players.some(player => player.connectionId === sender && player.role === "GM")) publishEntry(entry);
+        }).catch(console.warn);
+      });
       offReplay = OBR.broadcast.onMessage(REPLAY_CHANNEL, ({ data, connectionId: sender }) => {
         if (sender !== connectionId || pending.current || !data || typeof data !== "object") return;
         const id = (data as { id?: string }).id;
@@ -225,7 +239,7 @@ export function ExternalRolls() {
       }, onError: error => console.error("Dice Forge bridge", error) });
     })().catch(error => console.error("Dice Forge initialization", error));
     return () => {
-      disposed = true; unregister?.(); offVisual?.(); offReplay?.(); closePrivate?.();
+      disposed = true; unregister?.(); offVisual?.(); offReplay?.(); offCombat?.(); closePrivate?.();
       fail(new Error("Dice Forge закрылся"));
       for (const timer of remoteReplayTimers.current.values()) clearTimeout(timer);
       remoteReplayTimers.current.clear();
