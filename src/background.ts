@@ -10,19 +10,7 @@ OBR.onReady(async () => {
     hidePaper: true,
     disablePointerEvents: true,
   });
-  // Resize only the history, leaving its control in a fixed, independent popover.
-  await OBR.popover.open({
-    id: getPluginId("results"),
-    url: "/results.html",
-    width: 348,
-    height: 1,
-    anchorElementId: "grid-button",
-    anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
-    transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
-    disableClickAway: true,
-    hidePaper: true,
-    marginThreshold: 12,
-  });
+  // The dock opens the feed only when it is visible.
   await OBR.popover.open({
     id: getPluginId("history-dock"),
     url: "/results.html?view=dock",

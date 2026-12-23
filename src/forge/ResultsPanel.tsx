@@ -14,7 +14,7 @@ import { getPluginId } from "../plugin/getPluginId";
 import { HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history";
 import { submitRoll } from "./submitRoll";
 import type { RollResponse } from "./bridge";
-import { useFrameSize, useHostSize } from "./useHostSize";
+import { useFrameSize } from "./useHostSize";
 import "./panelMotion.css";
 
 export const HISTORY_POPOVER_ID = getPluginId("results");
@@ -27,8 +27,42 @@ const FEED_OFFSET = 42;
 const FEED_HEIGHT = 264;
 const HISTORY_PAGE_SIZE = 24;
 const SOURCE = getPluginId("result-reroll");
-const setPopoverWidth = (width: number) => OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
-const setPopoverHeight = (height: number) => OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
+const HISTORY_TRANSITION_MS = 180;
+
+/** A collapsed feed must have no host iframe: a transparent popover can intercept room input. */
+function useHistoryPopover(loaded: boolean, expanded: boolean) {
+  const desired = useRef(false);
+  const opened = useRef<boolean | undefined>();
+  const operations = useRef(Promise.resolve());
+  useEffect(() => {
+    if (!loaded) return;
+    desired.current = expanded;
+    function sync() {
+      operations.current = operations.current.catch(console.warn).then(async () => {
+        if (desired.current !== expanded) return;
+        if (expanded && !opened.current) {
+          const viewport = await OBR.viewport.getHeight().catch(() => 0);
+          if (!desired.current) return;
+          const height = Number.isFinite(viewport) && viewport > 0 ? Math.min(FEED_HEIGHT, Math.max(120, viewport - 90)) : FEED_HEIGHT;
+          await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width: FEED_WIDTH, height: height + FEED_OFFSET,
+            anchorElementId: "grid-button", anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
+            transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, disableClickAway: true, hidePaper: true, marginThreshold: 12 });
+          opened.current = true;
+        } else if (!expanded && opened.current !== false) {
+          if (opened.current || await OBR.popover.getWidth(HISTORY_POPOVER_ID) !== undefined) {
+            await OBR.popover.close(HISTORY_POPOVER_ID);
+          }
+          opened.current = false;
+        }
+      }).catch(console.warn);
+    }
+    if (expanded) sync();
+    else {
+      const timer = window.setTimeout(sync, HISTORY_TRANSITION_MS);
+      return () => window.clearTimeout(timer);
+    }
+  }, [loaded, expanded]);
+}
 
 type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; autoOpen: boolean };
 const defaultPreference: HistoryPreference = { expanded: false, cleared: 0, seen: 0, autoOpen: true };
@@ -88,6 +122,7 @@ export function HistoryDock() {
   const { history, preference, updatePreference, loaded } = useHistoryView();
   const { expanded } = preference;
   const displayed = loaded && expanded;
+  useHistoryPopover(loaded, expanded);
   const entries = history.filter(entry => isRecent(entry, preference));
   const newest = history[0]?.timestamp ?? 0;
   const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
@@ -144,19 +179,15 @@ export function ResultsPanel() {
   const entries = allEntries.slice(0, historyLimit);
   const beforePrepend = useRef<{ height: number; top: number }>();
   const newestId = entries[0]?.id;
-  const resize = useHostSize(setPopoverWidth, setPopoverHeight);
   const frame = useFrameSize();
-  const [feedHeight, setFeedHeight] = useState(FEED_HEIGHT);
+  const feedHeight = Math.max(0, frame.height - FEED_OFFSET);
   const displayed = loaded && expanded;
-  const ready = displayed && frame.width >= FEED_WIDTH - 8 && frame.height >= feedHeight + FEED_OFFSET - 4;
+  const ready = displayed && frame.width >= FEED_WIDTH - 8 && feedHeight > 0;
   const lastId = useRef<string>();
   const initialized = useRef(false);
   const [arriving, setArriving] = useState<string>();
 
   useEffect(() => {
-    void OBR.viewport.getHeight().then(height => {
-      if (Number.isFinite(height) && height > 0) setFeedHeight(Math.min(FEED_HEIGHT, Math.max(120, height - 90)));
-    }).catch(() => {});
     function done() { requestId.current = null; clearTimeout(timer.current); setBusy(false); }
     const offResult = OBR.broadcast.onMessage(`${SOURCE}/roll-result`, ({ data }) => {
       if ((data as RollResponse)?.rollId === requestId.current) done();
@@ -193,12 +224,6 @@ export function ResultsPanel() {
     follow();
     return () => cancelAnimationFrame(animation);
   }, [displayed, newestId, cleared]);
-
-  useLayoutEffect(() => {
-    if (displayed) { resize(FEED_WIDTH, feedHeight + FEED_OFFSET); return; }
-    const timerId = window.setTimeout(() => resize(FEED_WIDTH, 1), frame.height > 4 ? 180 : 0);
-    return () => clearTimeout(timerId);
-  }, [displayed, feedHeight, resize]);
 
   function loadOlder() {
     const element = list.current;
