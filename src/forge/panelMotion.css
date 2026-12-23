@@ -104,3 +104,55 @@
 @media (prefers-reduced-motion: reduce) {
   .df-card-details { transition: none; }
 }
+
+.df-result-card {
+  width: 76%;
+  height: 50px;
+  transition: width 230ms cubic-bezier(.2,.8,.2,1), height 230ms cubic-bezier(.2,.8,.2,1), filter 120ms ease, box-shadow 120ms ease;
+}
+.df-card-featured {
+  width: 100%;
+  height: 104px;
+}
+.df-card-arriving {
+  animation: df-card-arrive 240ms cubic-bezier(.2,.8,.2,1) both;
+}
+.df-card-result {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  position: relative;
+  gap: 2px;
+}
+.df-card-compact .df-card-total {
+  font-size: 19px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.df-card-featured .df-card-result {
+  align-items: center;
+  justify-content: center;
+}
+.df-card-featured .df-card-total {
+  font-size: 33px;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: -.5px;
+}
+.df-card-featured .df-card-actions {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  opacity: .8;
+}
+.df-card-featured:hover .df-card-actions { opacity: 1; }
+.df-card-featured .df-card-actions button { padding: 3px; }
+.df-card-compact .df-card-actions button { padding: 3px; }
+@keyframes df-card-arrive {
+  0% { opacity: 0; height: 0; transform: translateY(10px); }
+  100% { opacity: 1; height: 104px; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-result-card { transition: none; }
+  .df-card-arriving { animation: none; }
+}
