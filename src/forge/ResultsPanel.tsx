@@ -15,6 +15,7 @@ import { HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history
 import { submitRoll } from "./submitRoll";
 import type { RollResponse } from "./bridge";
 import { useFrameSize } from "./useHostSize";
+import { CombatResultCard } from "./CombatResultCard";
 import "./panelMotion.css";
 
 export const HISTORY_POPOVER_ID = getPluginId("results");
@@ -25,34 +26,42 @@ export const DOCK_HEIGHT = 48;
 // The result list has 2 px of bottom padding; this leaves a matching gap above and below the dock.
 const FEED_OFFSET = 42;
 const FEED_HEIGHT = 264;
+const COMBAT_FEED_WIDTH = 424;
+const COMBAT_FEED_HEIGHT = 448;
 const HISTORY_PAGE_SIZE = 24;
 const SOURCE = getPluginId("result-reroll");
 const HISTORY_TRANSITION_MS = 180;
 
 /** A collapsed feed must have no host iframe: a transparent popover can intercept room input. */
-function useHistoryPopover(loaded: boolean, expanded: boolean) {
-  const desired = useRef(false);
-  const opened = useRef<boolean | undefined>();
+function useHistoryPopover(loaded: boolean, expanded: boolean, combat: boolean) {
+  const desired = useRef({ expanded: false, combat: false });
+  const opened = useRef<{ width: number; height: number } | null>();
   const operations = useRef(Promise.resolve());
   useEffect(() => {
     if (!loaded) return;
-    desired.current = expanded;
+    desired.current = { expanded, combat };
+    const current = () => desired.current.expanded === expanded && desired.current.combat === combat;
     function sync() {
       operations.current = operations.current.catch(console.warn).then(async () => {
-        if (desired.current !== expanded) return;
-        if (expanded && !opened.current) {
+        if (!current()) return;
+        if (expanded) {
           const viewport = await OBR.viewport.getHeight().catch(() => 0);
-          if (!desired.current) return;
-          const height = Number.isFinite(viewport) && viewport > 0 ? Math.min(FEED_HEIGHT, Math.max(120, viewport - 90)) : FEED_HEIGHT;
-          await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width: FEED_WIDTH, height: height + FEED_OFFSET,
-            anchorElementId: "grid-button", anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
-            transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, disableClickAway: true, hidePaper: true, marginThreshold: 12 });
-          opened.current = true;
-        } else if (!expanded && opened.current !== false) {
-          if (opened.current || await OBR.popover.getWidth(HISTORY_POPOVER_ID) !== undefined) {
-            await OBR.popover.close(HISTORY_POPOVER_ID);
+          if (!current()) return;
+          const limit = combat ? COMBAT_FEED_HEIGHT : FEED_HEIGHT;
+          const width = combat ? COMBAT_FEED_WIDTH : FEED_WIDTH;
+          const height = (Number.isFinite(viewport) && viewport > 0 ? Math.min(limit, Math.max(120, viewport - 90)) : limit) + FEED_OFFSET;
+          if (!opened.current) {
+            await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width, height,
+              anchorElementId: "grid-button", anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
+              transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, disableClickAway: true, hidePaper: true, marginThreshold: 12 });
+          } else {
+            if (opened.current.width !== width) await OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
+            if (opened.current.height !== height) await OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
           }
-          opened.current = false;
+          opened.current = { width, height };
+        } else if (opened.current !== null) {
+          if (opened.current || await OBR.popover.getWidth(HISTORY_POPOVER_ID) !== undefined) await OBR.popover.close(HISTORY_POPOVER_ID);
+          opened.current = null;
         }
       }).catch(console.warn);
     }
@@ -61,7 +70,7 @@ function useHistoryPopover(loaded: boolean, expanded: boolean) {
       const timer = window.setTimeout(sync, HISTORY_TRANSITION_MS);
       return () => window.clearTimeout(timer);
     }
-  }, [loaded, expanded]);
+  }, [loaded, expanded, combat]);
 }
 
 type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; autoOpen: boolean };
@@ -124,7 +133,7 @@ export function HistoryDock() {
   const { expanded } = preference;
   const entries = history.filter(entry => isRecent(entry, preference));
   const newest = history[0]?.timestamp ?? 0;
-  useHistoryPopover(loaded, expanded);
+  useHistoryPopover(loaded, expanded, entries.some(entry => Boolean(entry.combat)));
 
   useEffect(() => {
     if (loaded && preference.autoOpen && entries.length && !expanded) {
@@ -189,6 +198,7 @@ export function ResultsPanel() {
   const entries = allEntries.slice(0, historyLimit);
   const beforePrepend = useRef<{ height: number; top: number }>();
   const newestId = entries[0]?.id;
+  const newestCombat = entries[0]?.combat?.kind;
   const frame = useFrameSize();
   const feedHeight = Math.max(0, frame.height - FEED_OFFSET);
   const displayed = loaded && expanded;
@@ -233,7 +243,7 @@ export function ResultsPanel() {
     };
     follow();
     return () => cancelAnimationFrame(animation);
-  }, [displayed, newestId, cleared]);
+  }, [displayed, newestId, newestCombat, cleared, frame.height, frame.width]);
 
   function loadOlder() {
     const element = list.current;
@@ -265,17 +275,17 @@ export function ResultsPanel() {
     void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
   }, []);
 
-  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: FEED_WIDTH, height: FEED_OFFSET }}>
+  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: "100%", height: FEED_OFFSET }}>
     <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
-      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
+      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: "100%", height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
       <SimpleBar className="df-history-scroll" autoHide={false} style={{ flex: 1, minHeight: 0, height: "100%" }}
         scrollableNodeProps={{ ref: list, onScroll: loadOlder, "data-testid": "roll-feed", style: { overflowAnchor: "none" } }}>
         <Stack alignItems="flex-end" sx={{ gap: "6px", flex: 1, justifyContent: "flex-end", py: "2px" }}>
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет записей"}</Typography>
           </Paper>}
-          {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId}
-            onReroll={reroll} onReplay={replay} busy={busy} />)}
+          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} busy={busy} /> :
+            <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId} onReroll={reroll} onReplay={replay} busy={busy} />)}
         </Stack>
       </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
@@ -293,7 +303,6 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
   const color = entry.color && /^#[0-9a-f]{3,8}$/i.test(entry.color) ? entry.color : "primary.main";
   const scope = { everyone: "", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" }[entry.target];
   const timestamp = new Date(entry.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const combat = entry.combat;
   const singleGroup = entry.groups?.length === 1 && !/[*/(),]/.test(entry.notation) && !entry.notation.trim().startsWith("-");
   const extra = singleGroup ? entry.total - entry.groups![0].total : 0;
   const toggle = () => setOverride(!expanded);
@@ -313,14 +322,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
         <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
           <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
             <Box component="div" sx={{ maxHeight: 42, overflowY: "auto", pt: 0.35, pb: 0.2 }}>
-              {combat ? <Stack spacing={0.15}>
-                {combat.rows.map((row, index) => <Stack key={index} direction="row" alignItems="center" gap={0.5}>
-                  <Typography fontSize={11} noWrap title={row.name} sx={{ flex: 1 }}>{row.name}</Typography>
-                  <Typography fontSize={12} fontWeight={700} color={combat.kind === "saves" ? row.success ? "success.main" : "error.main" : "text.primary"}>
-                    {combat.kind === "saves" ? `${row.total} ${row.success ? "✓" : "×"}` : `${combat.kind === "undo" ? "+" : "−"}${row.damage}`}
-                  </Typography>
-                </Stack>)}
-              </Stack> : entry.groups?.length ? <Stack spacing={0.35}>
+              {entry.groups?.length ? <Stack spacing={0.35}>
                 {entry.groups.map((group, index) => <Stack key={index} direction="row" spacing={0.35} alignItems="center" flexWrap="wrap" useFlexGap>
                   {group.label && <Typography color="text.secondary" fontSize={11}>{group.label}</Typography>}
                   {group.values.map(([value, kept], position) => <Box component="span" key={position} sx={{ minWidth: 22, height: 22, px: 0.35,
@@ -330,7 +332,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
                   {singleGroup && extra !== 0 && <Typography component="span" fontSize={13} fontWeight={650}>{extra > 0 ? `+ ${extra}` : `− ${Math.abs(extra)}`}</Typography>}
                 </Stack>)}
               </Stack> : <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>{entry.summary}</Typography>}
-              {!combat && entry.groups?.length && !singleGroup ? <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.5, fontSize: 11, color: "text.secondary", whiteSpace: "pre-wrap" }}>{entry.summary.replace(/ \| /g, "\n")}</Typography> : null}
+              {entry.groups?.length && !singleGroup ? <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.5, fontSize: 11, color: "text.secondary", whiteSpace: "pre-wrap" }}>{entry.summary.replace(/ \| /g, "\n")}</Typography> : null}
             </Box>
           </Box>
         </Box>
@@ -338,12 +340,12 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
           fontWeight={featured && expanded ? 400 : 650} noWrap title={entry.notation}>{entry.notation}</Typography>
       </Stack>
       <Box component="div" className="df-card-result" sx={{ flexShrink: 0, width: featured ? 89 : 82, borderLeft: featured ? "1px solid" : "none", borderColor: "divider" }}>
-        <Typography className="df-card-total" fontWeight={800} color={combat?.kind === "damage" ? "error.main" : combat?.kind === "undo" ? "success.main" : "primary.main"} sx={{ fontVariantNumeric: "tabular-nums", ...(combat && { fontSize: featured ? "26px !important" : "16px !important" }) }}>{combat?.kind === "saves" ? `${entry.total}/${combat.rows.length}` : entry.total}</Typography>
+        <Typography className="df-card-total" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>{entry.total}</Typography>
         <Stack direction="row" className="df-card-actions" spacing={0}>
-          {!combat && <Tooltip title="Повторить бросок" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
+          <Tooltip title="Повторить бросок" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
             <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}><RefreshIcon sx={{ fontSize: 16 }} /></IconButton>
-          </span></Tooltip>}
-          {featured && (!combat || entry.replay) && <Tooltip title="Воспроизвести анимацию" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
+          </span></Tooltip>
+          {featured && <Tooltip title="Воспроизвести анимацию" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
             <IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy || !entry.replay} onClick={() => onReplay(entry)}><PlayCircleOutlineIcon sx={{ fontSize: 16 }} /></IconButton>
           </span></Tooltip>}
           <Tooltip title={expanded ? "Свернуть карточку" : "Развернуть карточку"} enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener>

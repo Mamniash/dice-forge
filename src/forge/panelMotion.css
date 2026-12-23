@@ -107,11 +107,13 @@
 
 .df-result-card {
   width: 83%;
+  max-width: 270px;
   height: 50px;
   transition: width 230ms cubic-bezier(.2,.8,.2,1), height 230ms cubic-bezier(.2,.8,.2,1), filter 120ms ease, box-shadow 120ms ease;
 }
 .df-card-featured {
   width: 100%;
+  max-width: 325px;
   height: 92px;
 }
 .df-card-arriving {
@@ -192,3 +194,12 @@
 .df-history-scroll .simplebar-track.simplebar-horizontal {
   display: none;
 }
+
+.df-combat-arriving { animation: df-combat-arrive 210ms cubic-bezier(.2,.8,.2,1) both; }
+@keyframes df-combat-arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.df-combat-table-scroll { scrollbar-width: thin; }
+.df-combat-table tbody tr { transition: background-color 120ms ease; }
+@media (prefers-reduced-motion: reduce) { .df-combat-arriving { animation: none; } }
