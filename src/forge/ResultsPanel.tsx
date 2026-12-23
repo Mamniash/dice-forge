@@ -5,9 +5,10 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import HistoryIcon from "@mui/icons-material/History";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import { useEffect, useRef, useState } from "react";
 import { getPluginId } from "../plugin/getPluginId";
-import { HistoryEntry, historyKey, readHistory } from "./history";
+import { HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history";
 import { submitRoll } from "./submitRoll";
 import type { RollResponse } from "./bridge";
 
@@ -83,7 +84,7 @@ export function ResultsPanel() {
     if (!element) return;
     let lastSize = "";
     const resize = () => {
-      const width = displayed ? 330 : 172;
+      const width = displayed ? 354 : 172;
       const height = Math.ceil(element.getBoundingClientRect().height);
       const next = `${width}:${height}`;
       if (next === lastSize) return;
@@ -112,47 +113,70 @@ export function ResultsPanel() {
     } catch (e) { requestId.current = null; setBusy(false); setError(e instanceof Error ? e.message : String(e)); }
   }
 
+  function replay(entry: HistoryEntry) {
+    setError("");
+    void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
+  }
+
   return <Box component="div" ref={root} sx={{ p: 0.6, width: "100%", boxSizing: "border-box" }}>
-    <Paper elevation={5} sx={{ overflow: "hidden", borderRadius: "12px", border: "1px solid", borderColor: "divider", bgcolor: "background.default" }}>
+    <Stack spacing={0.75} alignItems="flex-end">
       {displayed && <>
-        <Stack direction="row" alignItems="center" gap={0.8} px={1.1} py={0.75} sx={{ borderBottom: "1px solid", borderColor: "divider" }}>
-          <HistoryIcon color="primary" fontSize="small" />
-          <Typography variant="subtitle2" fontWeight={700} flex={1}>{showAll ? "История бросков" : "Последние броски"}</Typography>
-          <Button size="small" color="inherit" variant={showAll ? "outlined" : "text"} onClick={() => setShowAll(value => !value)} sx={{ textTransform: "none", minWidth: 0, fontSize: 11 }}>{showAll ? "Недавние" : "Все"}</Button>
-          <Tooltip title="Свернуть"><IconButton aria-label="Свернуть результаты" size="small" onClick={toggle}><ExpandMoreIcon fontSize="small" /></IconButton></Tooltip>
-        </Stack>
-        <Box component="div" ref={list} data-testid="roll-feed" sx={{ maxHeight: 316, overflowY: "auto", px: 0.75, py: 0.6 }}>
-          <Stack spacing={0.6}>
+        {showAll && <Typography variant="subtitle2" sx={{ bgcolor: "background.paper", px: 1.2, py: 0.5, borderRadius: "8px" }}>История бросков</Typography>}
+        <Box component="div" ref={list} data-testid="roll-feed" sx={{ width: "100%", maxHeight: 380, overflowY: "auto", py: 0.35 }}>
+          <Stack spacing={0.75} alignItems="flex-end">
             {entries.length === 0 && <Typography color="text.secondary" textAlign="center" variant="body2" py={2}>Пока нет бросков</Typography>}
-            {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} onReroll={() => void reroll(entry)} busy={busy} />)}
+            {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} newest={entry.id === entries[0]?.id} onReroll={() => void reroll(entry)} onReplay={() => replay(entry)} busy={busy} />)}
           </Stack>
         </Box>
         {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
-        {!showAll && <Box component="div" sx={{ px: 1, py: 0.4, display: "flex", justifyContent: "flex-end", borderTop: "1px solid", borderColor: "divider" }}>
-          <Button size="small" color="inherit" sx={{ textTransform: "none", fontSize: 11 }}
-            onClick={() => { setCleared(newest); setSeen(newest); setError(""); }}>Очистить ленту</Button>
-        </Box>}
+        <Stack direction="row" gap={0.6} alignItems="center">
+          <Paper elevation={2} sx={{ borderRadius: "7px" }}><Tooltip title="Свернуть"><IconButton aria-label="Свернуть результаты" size="small" onClick={toggle}><ExpandMoreIcon /></IconButton></Tooltip></Paper>
+          <Paper elevation={2} sx={{ borderRadius: "7px" }}><Tooltip title={showAll ? "Недавние" : "Вся история"}><IconButton size="small" aria-label={showAll ? "Недавние" : "Вся история"} color={showAll ? "primary" : "default"} onClick={() => setShowAll(value => !value)}><HistoryIcon fontSize="small" /></IconButton></Tooltip></Paper>
+          {!showAll && <Paper elevation={2} sx={{ borderRadius: "7px" }}><Button size="small" color="inherit" sx={{ textTransform: "none", fontSize: 12, minHeight: 34 }}
+            onClick={() => { setCleared(newest); setSeen(newest); setError(""); }}>Очистить ленту</Button></Paper>}
+        </Stack>
       </>}
-      {!displayed && <Button fullWidth color="inherit" size="small" onClick={toggle} aria-label="Открыть результаты"
+      {!displayed && <Paper elevation={4} sx={{ width: "100%", borderRadius: "9px" }}><Button fullWidth color="inherit" size="small" onClick={toggle} aria-label="Открыть результаты"
         sx={{ minHeight: 35, textTransform: "none", justifyContent: "space-between", px: 1.2, gap: 0.5 }}>
         <HistoryIcon color="primary" fontSize="small" />
         <Typography variant="body2" fontWeight={600}>Броски</Typography>
         {unseen > 0 && <Typography variant="caption" sx={{ bgcolor: "primary.main", color: "primary.contrastText", borderRadius: 1.3, minWidth: 18, px: 0.35, textAlign: "center" }}>{unseen}</Typography>}
         <ExpandLessIcon fontSize="small" />
-      </Button>}
-    </Paper>
+      </Button></Paper>}
+    </Stack>
   </Box>;
 }
 
-function ResultCard({ entry, onReroll, busy }: { entry: HistoryEntry; onReroll: () => void; busy: boolean }) {
-  const [details, setDetails] = useState(false);
-  return <Paper variant="outlined" sx={{ borderRadius: "9px", py: 0.8, pl: 1, pr: 0.65, bgcolor: "background.paper" }}>
+function ResultCard({ entry, newest, onReroll, onReplay, busy }: { entry: HistoryEntry; newest: boolean; onReroll: () => void; onReplay: () => void; busy: boolean }) {
+  const [override, setOverride] = useState<boolean | undefined>();
+  const expanded = override ?? newest;
+  const color = entry.color && /^#[0-9a-f]{3,8}$/i.test(entry.color) ? entry.color : "primary.main";
+  const scope = { everyone: "", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" }[entry.target];
+  const timestamp = new Date(entry.timestamp).toLocaleTimeString("ru-RU");
+  const toggle = () => setOverride(!expanded);
+  function buttons() {
+    return <Stack direction="row" spacing={0.1}>
+      <Tooltip title="Повторить бросок"><span><IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={onReroll}><RefreshIcon sx={{ fontSize: 17 }} /></IconButton></span></Tooltip>
+      {expanded && <Tooltip title={entry.replay ? "Просмотреть прежний бросок" : "Запись анимации недоступна"}><span><IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy || !entry.replay} onClick={onReplay}><PlayCircleOutlineIcon sx={{ fontSize: 17 }} /></IconButton></span></Tooltip>}
+      <Tooltip title={expanded ? "Свернуть карточку" : "Развернуть карточку"}><IconButton size="small" aria-label={expanded ? "Свернуть карточку" : "Развернуть карточку"} onClick={toggle}>{expanded ? <ExpandMoreIcon fontSize="small" /> : <ExpandLessIcon fontSize="small" />}</IconButton></Tooltip>
+    </Stack>;
+  }
+  if (!expanded) return <Paper elevation={3} sx={{ width: "78%", borderRadius: "8px", borderTop: "2px solid", borderColor: color, py: 0.65, px: 1, bgcolor: "background.paper" }}>
+    <Stack direction="row" gap={0.65} alignItems="center">
+      <Box component="div" flex={1} minWidth={0}>
+        <Typography color="text.secondary" fontSize={10} noWrap>{entry.name} · {timestamp}</Typography>
+        <Typography fontSize={12} fontWeight={700} noWrap>{entry.notation}</Typography>
+      </Box>
+      <Typography fontSize={18} fontWeight={800} color="primary.main">{entry.total}</Typography>{buttons()}
+    </Stack>
+  </Paper>;
+  return <Paper elevation={4} sx={{ width: "100%", borderRadius: "9px", borderTop: "3px solid", borderColor: color, py: 0.85, px: 1.1, bgcolor: "background.paper" }}>
     <Stack direction="row" alignItems="flex-start" gap={0.8}>
       <Box component="div" sx={{ flex: 1, minWidth: 0 }}>
         <Stack direction="row" alignItems="center" spacing={0.45}>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Скрытый бросок" sx={{ fontSize: 12, color: "text.secondary" }} />}
-          <Typography variant="subtitle2" color="primary.main" noWrap sx={{ flex: 1 }}>{entry.name}</Typography>
-          <Typography color="text.secondary" variant="caption" fontSize={10}>{new Date(entry.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</Typography>
+          <Typography variant="subtitle2" color={color} noWrap sx={{ flex: 1 }}>{entry.name}{scope && <Typography component="span" color="text.secondary" fontSize={10}> · {scope}</Typography>}</Typography>
+          <Typography color="text.secondary" variant="caption" fontSize={10}>{timestamp}</Typography>
         </Stack>
         <Typography color="text.secondary" variant="caption" sx={{ overflowWrap: "anywhere", display: "block", mb: 0.6 }}>{entry.notation}</Typography>
         {entry.groups?.length ? <Stack spacing={0.35}>
@@ -166,13 +190,12 @@ function ResultCard({ entry, onReroll, busy }: { entry: HistoryEntry; onReroll: 
         </Stack> : <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>{entry.summary}</Typography>}
       </Box>
       <Stack alignItems="center" spacing={0.15}>
+        {buttons()}
         <Box component="div" sx={{ px: 0.9, minWidth: 46, py: 0.4, borderRadius: "7px", bgcolor: "action.selected", textAlign: "center" }}>
           <Typography fontWeight={800} fontSize={25} lineHeight={1.2}>{entry.total}</Typography>
         </Box>
-        <Tooltip title="Повторить бросок"><span><IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={onReroll}><RefreshIcon sx={{ fontSize: 17 }} /></IconButton></span></Tooltip>
       </Stack>
     </Stack>
-    {entry.groups?.length ? <Button size="small" color="inherit" onClick={() => setDetails(value => !value)} sx={{ p: 0, mt: 0.45, minWidth: 0, textTransform: "none", fontSize: 10, color: "text.secondary" }}>{details ? "Свернуть расчёт" : "Расчёт"}</Button> : null}
-    {details && <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.3 }}>{entry.summary}</Typography>}
+    {entry.groups?.length ? <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.65, fontSize: 11, color: "text.secondary", whiteSpace: "pre-wrap" }}>{entry.summary.replace(/ \| /g, "\n")}</Typography> : null}
   </Paper>;
 }

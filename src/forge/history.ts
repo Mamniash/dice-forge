@@ -1,6 +1,10 @@
 import type { RollTarget } from "./bridge";
 import { getPluginId } from "../plugin/getPluginId";
 import type { RollResult } from "./notation";
+import type { VisualMessage } from "./visual";
+
+export const REPLAY_CHANNEL = getPluginId("replay");
+export type ReplayData = Pick<VisualMessage, "style" | "dice" | "throws" | "transforms">;
 
 export interface HistoryGroup {
   type: string;
@@ -18,12 +22,20 @@ export interface HistoryEntry {
   target: RollTarget;
   timestamp: number;
   groups?: HistoryGroup[];
+  color?: string;
+  replay?: ReplayData;
 }
 
 export function entryFromResult(result: RollResult, name: string, target: RollTarget, timestamp = Date.now()): HistoryEntry {
   return { id: result.rollId, name, notation: result.diceNotation, total: result.totalValue, summary: result.rollSummary, target, timestamp,
     groups: result.groups.map(group => ({ type: group.diceType, label: group.description,
       values: group.dice.map(die => [die.value, die.kept]), total: group.total })) };
+}
+
+export function withReplay(entry: HistoryEntry, visual?: VisualMessage): HistoryEntry {
+  if (!visual?.dice.length || !visual.transforms) return entry;
+  const { style, dice, throws, transforms } = visual;
+  return { ...entry, replay: { style, dice, throws, transforms } };
 }
 
 export const historyKey = (roomId: string, playerId: string) => getPluginId(`history/${roomId}/${playerId}`);

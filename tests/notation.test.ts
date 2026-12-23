@@ -43,3 +43,15 @@ test("bad requests fail without a fake result", () => {
   assert.throws(() => evaluateNotation(parseNotation("1d20"), "id", {}), /не завершён/);
   assert.throws(() => evaluateNotation(parseNotation("1d6/0"), "id", { "df-1-0": 3 }), /Некорректный/);
 });
+
+test("bounded explosion rolls and compound values are calculated correctly", () => {
+  function explode(notation: string, values: number[], extra: number[]) {
+    const plan = parseNotation(notation);
+    return evaluateNotation(plan, "explode", Object.fromEntries(plan.physical.map((die, index) => [die.id, values[index]])), () => extra.shift()!);
+  }
+  const result = explode("1d6!:2+2", [6], [6, 3]);
+  assert.equal(result.totalValue, 17);
+  assert.deepEqual(result.groups[0].dice.map(die => die.value), [6, 6, 3]);
+  assert.equal(explode("2d6!!:1kh1", [6, 5], [2]).totalValue, 8);
+  assert.equal(explode("d6!:1", [6], [6]).totalValue, 12);
+});

@@ -19,7 +19,7 @@ interface LogicalDie {
 interface Group {
   sides: number | "F";
   logicalDice: LogicalDie[];
-  modifiers: { mode: KeepMode; count: number }[];
+  modifiers: ({ mode: KeepMode; count: number } | { mode: "explode"; count: number; compound: boolean; comparison?: string; threshold?: number })[];
   description?: string;
   diceModel?: string;
 }
@@ -172,6 +172,12 @@ class Parser {
           const amount = suffix[2] ? Number(suffix[2]) : 1;
           if (!Number.isSafeInteger(amount) || amount < 0 || amount > count) this.fail("Недопустимое количество сохраняемых кубиков");
           modifiers.push({ mode: suffix[1].toLowerCase() as KeepMode, count: amount });
+        } else if (this.text[this.pos] === "!") {
+          const explosion = /^(!{1,2})(?:(>=|<=|<>|>|<|=)?(\d+))?(?::(\d+))?/.exec(this.text.slice(this.pos))!;
+          const amount = explosion[4] === undefined ? 10 : Number(explosion[4]);
+          if (sides === "F" || amount < 1 || amount > 10 || (explosion[3] && Number(explosion[3]) > sides)) this.fail("Недопустимый взрывной бросок");
+          this.pos += explosion[0].length;
+          modifiers.push({ mode: "explode", count: amount, compound: explosion[1] === "!!", comparison: explosion[2], threshold: explosion[3] ? Number(explosion[3]) : undefined });
         } else if (this.take("{")) {
           const end = this.text.indexOf("}", this.pos);
           if (end < 0) this.fail("Не закрыто название кубиков");
@@ -231,7 +237,7 @@ export function parseNotation(notation: string): RollPlan {
       throw new NotationError("Слишком много отдельных бросков", row.offset);
     }
     if (repeat) text = text.slice(repeat[0].length);
-    const prefix = /^([^\d(][^:]+):\s*/.exec(text);
+    const prefix = /^[+-]?\s*(?:\d*d(?:\d+|%|f))/i.test(text) ? null : /^([^\d(][^:]+):\s*/.exec(text);
     const label = prefix?.[1].trim();
     if (prefix) text = text.slice(prefix[0].length);
     for (let i = 0; i < count; i++) {
@@ -280,6 +286,29 @@ export function evaluateNotation(plan: RollPlan, rollId: string, faces: Record<s
       const diceType = group.sides === "F" ? "dF" : `d${group.sides}`;
       const dice = group.logicalDice.map((d): DiceResult => ({ diceId: d.id, rollId, diceType, value: dieValue(d, group.sides, faces, random), kept: true }));
       for (const modifier of group.modifiers) {
+        if (modifier.mode === "explode") {
+          const sides = group.sides as number;
+          const threshold = modifier.threshold ?? sides;
+          const triggers = (value: number) => {
+            switch (modifier.comparison) {
+              case ">": return value > threshold;
+              case ">=": return value >= threshold;
+              case "<": return value < threshold;
+              case "<=": return value <= threshold;
+              case "<>": return value !== threshold;
+              default: return value === threshold;
+            }
+          };
+          for (const die of dice.filter(item => item.kept)) {
+            let value = die.value;
+            for (let count = 0; count < modifier.count && triggers(value); count++) {
+              value = random(sides);
+              if (modifier.compound) die.value += value;
+              else dice.push({ ...die, diceId: `${die.diceId}-e${count + 1}`, value });
+            }
+          }
+          continue;
+        }
         const high = modifier.mode.endsWith("h");
         const ordered = dice.filter((d) => d.kept).sort((a, b) => high ? b.value - a.value : a.value - b.value);
         const selected = new Set(ordered.slice(0, modifier.count));

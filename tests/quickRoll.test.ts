@@ -18,3 +18,9 @@ test("empty selections and bounds are handled without an invalid roll", () => {
   const pool = updateSelection({}, 4, { count: 80, bonus: 123 });
   assert.equal(poolNotation(pool), "50d4+99");
 });
+
+test("additional advantage dice and bounded explosions share one formula", () => {
+  const pool = updateSelection({}, 20, { count: 1, keep: "high", extra: 2, explosions: 2, bonus: 4 });
+  assert.equal(poolNotation(pool), "3d20!:2kh1+4");
+  assert.equal(parseNotation(poolNotation(pool)).physical.length, 3);
+});
