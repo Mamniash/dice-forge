@@ -15,10 +15,10 @@ import { useFrameSize, useHostSize } from "./useHostSize";
 import "./panelMotion.css";
 
 export const HISTORY_POPOVER_ID = getPluginId("results");
-export const FEED_WIDTH = 378;
-export const DOCK_WIDTH = 160;
+export const FEED_WIDTH = 348;
+export const DOCK_WIDTH = 112;
 export const DOCK_HEIGHT = 48;
-const FEED_HEIGHT = 276;
+const FEED_HEIGHT = 264;
 const HISTORY_PAGE_SIZE = 24;
 const SOURCE = getPluginId("result-reroll");
 const setPopoverWidth = (width: number) => OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
@@ -207,8 +207,14 @@ export function ResultsPanel() {
       </Box>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Box>
-    <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: DOCK_WIDTH - 3, justifyContent: "flex-end" }}>
-      <Paper elevation={3} sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper", flex: 1 }}>
+    <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
+      <Paper elevation={3} className={`df-dock-clear ${ready ? "df-dock-clear-visible" : ""}`} aria-hidden={!ready}
+        sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper" }}>
+        <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
+          <IconButton aria-label="Очистить историю" disabled={!ready || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "8px" }}><DeleteOutlineIcon /></IconButton>
+        </span></Tooltip>
+      </Paper>
+      <Paper elevation={3} sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper", width: DOCK_WIDTH - 3 }}>
         <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
           sx={{ minHeight: 36, textTransform: "none", justifyContent: "center", px: 0.6, gap: 0.45 }}>
@@ -216,11 +222,6 @@ export function ResultsPanel() {
           {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
           <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
         </Button>
-      </Paper>
-      <Paper elevation={3} sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper" }}>
-        <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
-          <IconButton aria-label="Очистить историю" disabled={!loaded || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "8px" }}><DeleteOutlineIcon /></IconButton>
-        </span></Tooltip>
       </Paper>
     </Stack>
   </Box>;
@@ -251,7 +252,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
         </Stack>
         <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
           <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
-            <Box component="div" sx={{ maxHeight: 51, overflowY: "auto", pt: 0.35, pb: 0.2 }}>
+            <Box component="div" sx={{ maxHeight: 42, overflowY: "auto", pt: 0.35, pb: 0.2 }}>
               {entry.groups?.length ? <Stack spacing={0.35}>
                 {entry.groups.map((group, index) => <Stack key={index} direction="row" spacing={0.35} alignItems="center" flexWrap="wrap" useFlexGap>
                   {group.label && <Typography color="text.secondary" fontSize={11}>{group.label}</Typography>}
@@ -269,8 +270,8 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
         <Typography color={featured && expanded ? "text.secondary" : "text.primary"} fontSize={featured && expanded ? 11 : 12}
           fontWeight={featured && expanded ? 400 : 650} noWrap title={entry.notation}>{entry.notation}</Typography>
       </Stack>
-      <Box component="div" className="df-card-result" sx={{ flexShrink: 0, width: featured ? 98 : 82, borderLeft: featured ? "1px solid" : "none", borderColor: "divider" }}>
-        <Typography className="df-card-total" fontWeight={800} color={featured ? "text.primary" : "primary.main"} sx={{ fontVariantNumeric: "tabular-nums" }}>{entry.total}</Typography>
+      <Box component="div" className="df-card-result" sx={{ flexShrink: 0, width: featured ? 89 : 82, borderLeft: featured ? "1px solid" : "none", borderColor: "divider" }}>
+        <Typography className="df-card-total" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>{entry.total}</Typography>
         <Stack direction="row" className="df-card-actions" spacing={0}>
           <Tooltip title="Повторить бросок" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
             <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}><RefreshIcon sx={{ fontSize: 16 }} /></IconButton>

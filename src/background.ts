@@ -13,7 +13,7 @@ OBR.onReady(() => {
   OBR.popover.open({
     id: getPluginId("results"),
     url: "/results.html",
-    width: 160,
+    width: 112,
     height: 48,
     anchorElementId: "grid-button",
     anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },

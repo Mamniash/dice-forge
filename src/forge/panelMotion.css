@@ -106,13 +106,13 @@
 }
 
 .df-result-card {
-  width: 76%;
+  width: 83%;
   height: 50px;
   transition: width 230ms cubic-bezier(.2,.8,.2,1), height 230ms cubic-bezier(.2,.8,.2,1), filter 120ms ease, box-shadow 120ms ease;
 }
 .df-card-featured {
   width: 100%;
-  height: 104px;
+  height: 92px;
 }
 .df-card-arriving {
   animation: df-card-arrive 240ms cubic-bezier(.2,.8,.2,1) both;
@@ -150,9 +150,27 @@
 .df-card-compact .df-card-actions button { padding: 3px; }
 @keyframes df-card-arrive {
   0% { opacity: 0; height: 0; transform: translateY(10px); }
-  100% { opacity: 1; height: 104px; transform: translateY(0); }
+  100% { opacity: 1; height: 92px; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .df-result-card { transition: none; }
   .df-card-arriving { animation: none; }
+}
+
+
+.df-dock-clear {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(7px);
+  pointer-events: none;
+  transition: opacity 160ms ease, transform 180ms ease, visibility 180ms;
+}
+.df-dock-clear.df-dock-clear-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-dock-clear { transition: none; }
 }
