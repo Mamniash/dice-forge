@@ -43,11 +43,11 @@ test("only valid combat rows enter the history and remote saves need no DC", () 
   assert.equal(combatHistoryEntry({ ...event, kind: "undo", rows: [{ name: "A", damage: -1 }] }), undefined);
 });
 
-test("combat records retain dice, modifiers and private hit changes for their full table", () => {
+test("combat records retain dice and modifiers and discard hit changes", () => {
   const saves = combatHistoryEntry({ id: "save", kind: "saves", target: "everyone", timestamp: 2, ability: "dex", dc: 15,
     rows: [{ name: "Hero", total: 17, success: true, dice: [14, 5], modifier: 3 }] });
   assert.deepEqual(saves?.combat?.rows[0].dice, [14, 5]);
   const damage = combatHistoryEntry({ id: "damage", kind: "damage", target: "self", timestamp: 3,
     rows: [{ name: "Hero", damage: 8, health: { hpBefore: 30, hpAfter: 25, tempBefore: 3, tempAfter: 0 } }] });
-  assert.equal(damage?.combat?.rows[0].health?.hpAfter, 25);
+  assert.deepEqual(damage?.combat?.rows[0], { name: "Hero", damage: 8 });
 });

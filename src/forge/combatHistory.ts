@@ -10,7 +10,6 @@ export interface CombatRow {
   damage?: number;
   dice?: number[];
   modifier?: number;
-  health?: { hpBefore: number; hpAfter: number; tempBefore: number; tempAfter: number };
 }
 
 export interface CombatEvent {
@@ -45,9 +44,7 @@ export function combatHistoryEntry(data: unknown): HistoryEntry | undefined {
         dice.every(value => integer(value) && value >= 1 && value <= 20) && modifier !== undefined && integer(modifier) && dice.includes(row.total! - modifier);
       return { name: row.name, total: row.total, success: row.success, ...(detailed ? { dice, modifier } : {}) };
     }
-    const health = row.health;
-    const valid = health && [health.hpBefore, health.hpAfter, health.tempBefore, health.tempAfter].every(value => integer(value) && value >= 0);
-    return { name: row.name, damage: row.damage, ...(valid ? { health: { hpBefore: health.hpBefore, hpAfter: health.hpAfter, tempBefore: health.tempBefore, tempAfter: health.tempAfter } } : {}) };
+    return { name: row.name, damage: row.damage };
   });
   const total = saves ? rows.filter(row => row.success).length : rows.reduce((sum, row) => sum + row.damage!, 0);
   if (!integer(total)) return;
