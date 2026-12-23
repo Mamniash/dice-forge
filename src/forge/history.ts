@@ -4,7 +4,7 @@ import type { RollResult } from "./notation";
 import type { VisualMessage } from "./visual";
 
 export const REPLAY_CHANNEL = getPluginId("replay");
-export type ReplayData = Pick<VisualMessage, "style" | "dice" | "throws" | "transforms">;
+export type ReplayData = Pick<VisualMessage, "style" | "dice" | "throws" | "transforms" | "criticals">;
 
 export interface HistoryGroup {
   type: string;
@@ -34,8 +34,8 @@ export function entryFromResult(result: RollResult, name: string, target: RollTa
 
 export function withReplay(entry: HistoryEntry, visual?: VisualMessage): HistoryEntry {
   if (!visual?.dice.length || !visual.transforms) return entry;
-  const { style, dice, throws, transforms } = visual;
-  return { ...entry, replay: { style, dice, throws, transforms } };
+  const { style, dice, throws, transforms, criticals } = visual;
+  return { ...entry, replay: { style, dice, throws, transforms, criticals } };
 }
 
 export const historyKey = (roomId: string, playerId: string) => getPluginId(`history/${roomId}/${playerId}`);

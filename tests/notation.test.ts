@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseNotation, evaluateNotation } from "../src/forge/notation";
+import { criticalDice } from "../src/forge/visual";
 
 function roll(notation: string, values: number[]) {
   const plan = parseNotation(notation);
@@ -54,4 +55,14 @@ test("bounded explosion rolls and compound values are calculated correctly", () 
   assert.deepEqual(result.groups[0].dice.map(die => die.value), [6, 6, 3]);
   assert.equal(explode("2d6!!:1kh1", [6, 5], [2]).totalValue, 8);
   assert.equal(explode("d6!:1", [6], [6]).totalValue, 12);
+});
+
+test("critical effects follow kept natural d20 faces, including separate batch rolls", () => {
+  const plan = parseNotation("2d20kh1+5, 2d20kl1-1, 1d6, 1d20");
+  const faces = Object.fromEntries(plan.physical.map((die, index) => [die.id, [1, 20, 1, 20, 6, 19][index]]));
+  const result = evaluateNotation(plan, "critical", faces);
+  assert.deepEqual(criticalDice(result, plan.physical, faces), [
+    { id: plan.physical[1].id, value: 20 },
+    { id: plan.physical[2].id, value: 1 },
+  ]);
 });

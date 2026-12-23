@@ -2,7 +2,7 @@ import type { DiceRoll } from "../types/DiceRoll";
 import type { DiceStyle } from "../types/DiceStyle";
 import type { DiceThrow } from "../types/DiceThrow";
 import type { DiceTransform } from "../types/DiceTransform";
-import type { PhysicalDie } from "./notation";
+import type { PhysicalDie, RollResult } from "./notation";
 import type { HistoryEntry } from "./history";
 
 export const STYLE_KEY = "com.mamniash.dice-forge/style";
@@ -45,6 +45,17 @@ const quat = (v: ArrayLike<number>, index: number) => ({ ...vec(v, index), w: v[
 const vector = (v: { x: number; y: number; z: number }) => [v.x, v.y, v.z];
 const rotation = (v: { x: number; y: number; z: number; w: number }) => [...vector(v), v.w];
 
+export type CriticalDie = { id: string; value: 1 | 20 };
+
+export function criticalDice(result: RollResult, physical: PhysicalDie[], faces: Record<string, number>): CriticalDie[] {
+  const ids = new Set(physical.filter(die => die.type === "D20").map(die => die.id));
+  return result.groups.filter(group => group.diceType === "d20").flatMap(group => group.dice.flatMap(die => {
+    const id = `${die.diceId}-0`;
+    const value = die.value;
+    return die.kept && (value === 1 || value === 20) && ids.has(id) && faces[id] === value ? [{ id, value }] : [];
+  }));
+}
+
 export interface VisualMessage {
   id: string;
   name: string;
@@ -56,6 +67,7 @@ export interface VisualMessage {
   summary?: string;
   private?: boolean;
   history?: HistoryEntry;
+  criticals?: CriticalDie[];
 }
 
 export function encodeThrows(dice: PhysicalDie[], throws: Record<string, DiceThrow>): string {

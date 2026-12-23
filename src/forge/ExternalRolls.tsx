@@ -12,8 +12,11 @@ import environment from "../environment.hdr";
 import { registerBridge, RollRequest, Transport } from "./bridge";
 import { evaluateNotation, RollPlan, RollResult } from "./notation";
 import { createPrivateRelay } from "./privateRelay";
-import { decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
+import { criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
 import { HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
+
+import { ArenaShadows } from "./ArenaShadows";
+import "./criticalEffects.css";
 
 const VISUAL = getPluginId("external-visual");
 const SHOW_TIME = 2600;
@@ -44,22 +47,28 @@ function DiceOverlay({ wire, onFinish }: { wire: VisualMessage; onFinish?: (id: 
     animation: wire.total === undefined ? "none" : "dice-fade 2.6s linear forwards",
     "@keyframes dice-fade": { "0%, 74%": { opacity: 1 }, "100%": { opacity: 0 } },
   }}>
-    <Canvas frameloop="demand" shadows gl={{ alpha: true, antialias: true }} dpr={[1, 1.5]}>
+    <Canvas frameloop="demand" gl={{ alpha: true, antialias: true }} dpr={[1, 1.5]}>
       <Suspense fallback={null}>
         <ArenaCamera />
         <AudioListenerProvider autoStart volume={0.45}>
           <Environment files={environment} />
           <ambientLight intensity={0.3} />
-          <directionalLight position={[-3, 5, 2]} intensity={0.7} castShadow shadow-mapSize={[1024, 1024]}
-            shadow-camera-left={-3} shadow-camera-right={3} shadow-camera-top={2} shadow-camera-bottom={-2} shadow-bias={-0.0005} />
-          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, 0]} receiveShadow>
-            <planeGeometry args={[9, 6]} />
-            <shadowMaterial transparent opacity={0.24} depthWrite={false} />
-          </mesh>
+          <directionalLight position={[-3, 5, 2]} intensity={0.7} />
           <DiceRoll key={wire.id} arena roll={data.roll} rollThrows={data.throws} finishedTransforms={data.transforms} onRollFinished={onFinish} />
+          <ArenaShadows dice={wire.dice} settled={Boolean(data.transforms)} />
         </AudioListenerProvider>
       </Suspense>
     </Canvas>
+    {data.transforms && Array.isArray(wire.criticals) && wire.criticals.map(critical => {
+      const transform = data.transforms?.[critical.id];
+      if (!transform || (critical.value !== 1 && critical.value !== 20)) return null;
+      const { x, z } = transform.position;
+      return <Box component="div" key={critical.id} className={`df-critical df-critical-${critical.value}`}
+        sx={{ "--die-x": x, "--die-z": z }}>
+        <span className="df-critical-ring" /><span className="df-critical-halo" />
+        <span className="df-critical-number">{critical.value}</span>
+      </Box>;
+    })}
   </Box>;
 }
 
@@ -108,7 +117,8 @@ export function ExternalRolls() {
       const result = evaluateNotation(current.plan, current.request.rollId, current.faces);
       const entry = { ...entryFromResult(result, current.wire.name, current.request.rollTarget), color: playerColor.current };
       const visual: VisualMessage = { ...current.wire, transforms: encodeTransforms(current.plan.physical, current.transforms),
-        total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: entry };
+        total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: entry,
+        criticals: criticalDice(result, current.plan.physical, current.faces) };
       lastVisual.current = visual;
       setLocal(visual);
       publishEntry(withReplay(entry, visual));

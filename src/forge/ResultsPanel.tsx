@@ -14,63 +14,113 @@ import type { RollResponse } from "./bridge";
 import { useFrameSize, useHostSize } from "./useHostSize";
 import "./panelMotion.css";
 
-const POPOVER_ID = getPluginId("results");
+export const HISTORY_POPOVER_ID = getPluginId("results");
+export const DOCK_POPOVER_ID = getPluginId("history-dock");
+export const FEED_WIDTH = 378;
+export const DOCK_WIDTH = 76;
+export const DOCK_HEIGHT = 48;
+const FEED_HEIGHT = 430;
 const SOURCE = getPluginId("result-reroll");
-const FEED_WIDTH = 354;
-const LAUNCHER_WIDTH = 116;
-const DOCK_HEIGHT = 48;
-const MAX_HISTORY_HEIGHT = 170;
-const FULL_HEIGHT = DOCK_HEIGHT + MAX_HISTORY_HEIGHT;
 const HISTORY_PAGE_SIZE = 24;
-const setPopoverWidth = (width: number) => OBR.popover.setWidth(POPOVER_ID, width);
-const setPopoverHeight = (height: number) => OBR.popover.setHeight(POPOVER_ID, height);
+const setPopoverWidth = (width: number) => OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
+const setPopoverHeight = (height: number) => OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
 
-function readPreference(key: string) {
+type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; showAll: boolean };
+const defaultPreference: HistoryPreference = { expanded: false, cleared: 0, seen: 0, showAll: false };
+
+function readPreference(key: string): HistoryPreference {
   try {
     const data = JSON.parse(localStorage.getItem(key) || "{}");
-    return { expanded: data.expanded !== false, cleared: Number(data.cleared) || 0 };
-  } catch { return { expanded: true, cleared: 0 }; }
+    return { expanded: data.expanded === true, cleared: Number(data.cleared) || 0,
+      seen: Number(data.seen) || 0, showAll: data.showAll === true,
+      clearedIds: Array.isArray(data.clearedIds) ? data.clearedIds.filter((id: unknown) => typeof id === "string") : undefined };
+  } catch { return defaultPreference; }
 }
 
-export function ResultsPanel() {
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [expanded, setExpanded] = useState(true);
-  const [showAll, setShowAll] = useState(false);
-  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
-  const [cleared, setCleared] = useState(0);
-  const [seen, setSeen] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const storage = useRef("");
-  const preference = useRef("");
-  const list = useRef<HTMLDivElement>(null);
-  const requestId = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+function isRecent(entry: HistoryEntry, preference: HistoryPreference): boolean {
+  return preference.clearedIds ? !preference.clearedIds.includes(entry.id) : entry.timestamp > preference.cleared;
+}
 
-  const recent = history.filter(entry => entry.timestamp > cleared).slice(0, 10);
-  const entries = showAll ? history.slice(0, historyLimit) : recent;
-  const displayed = expanded && (entries.length > 0 || showAll);
-  const unseen = history.filter(entry => entry.timestamp > seen && entry.timestamp > cleared).length;
-  const newest = history[0]?.timestamp ?? 0;
-  const resize = useHostSize(setPopoverWidth, setPopoverHeight);
-  const frame = useFrameSize();
-  const ready = displayed && frame.width >= FEED_WIDTH - 8 && frame.height >= FULL_HEIGHT - 4;
+function useHistoryView() {
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [preference, setPreference] = useState(defaultPreference);
+  const keys = useRef({ history: "", preference: "" });
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let disposed = false;
-    function refresh() { if (storage.current) setHistory(readHistory(storage.current)); }
+    function refresh() {
+      if (!keys.current.history) return;
+      setHistory(readHistory(keys.current.history));
+      setPreference(readPreference(keys.current.preference));
+    }
     void OBR.player.getId().then(id => {
       if (disposed) return;
-      storage.current = historyKey(OBR.room.id, id);
-      preference.current = `${storage.current}/panel`;
-      const saved = readPreference(preference.current);
-      setExpanded(saved.expanded); setCleared(saved.cleared);
-      const initial = readHistory(storage.current);
-      setHistory(initial); setSeen(initial[0]?.timestamp ?? 0); setLoaded(true);
+      const key = historyKey(OBR.room.id, id);
+      keys.current = { history: key, preference: `${key}/panel` };
+      refresh();
+      setLoaded(true);
     }).catch(console.error);
-    function onStorage(event: StorageEvent) { if (event.key === storage.current) refresh(); }
+    function onStorage(event: StorageEvent) {
+      if (event.key === keys.current.history) setHistory(readHistory(keys.current.history));
+      else if (event.key === keys.current.preference) setPreference(readPreference(keys.current.preference));
+    }
     window.addEventListener("storage", onStorage);
+    return () => { disposed = true; window.removeEventListener("storage", onStorage); };
+  }, []);
+
+  const updatePreference = useCallback((change: Partial<HistoryPreference>) => {
+    if (!keys.current.preference) return;
+    const updated = { ...readPreference(keys.current.preference), ...change };
+    try { localStorage.setItem(keys.current.preference, JSON.stringify(updated)); } catch {}
+    setPreference(updated);
+  }, []);
+
+  return { history, preference, updatePreference, loaded };
+}
+
+export function HistoryDock() {
+  const { history, preference, updatePreference, loaded } = useHistoryView();
+  const newest = history[0]?.timestamp ?? 0;
+  const unseen = history.filter(entry => entry.timestamp > preference.seen && isRecent(entry, preference)).length;
+  useEffect(() => {
+    if (loaded && preference.expanded && newest > preference.seen) updatePreference({ seen: newest });
+  }, [loaded, preference.expanded, preference.seen, newest, updatePreference]);
+  const toggle = () => updatePreference({ expanded: !preference.expanded, seen: newest });
+  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 4, width: DOCK_WIDTH }}>
+    <Paper elevation={3} sx={{ border: "1px solid", borderColor: "divider", borderRadius: "10px", bgcolor: "background.paper" }}>
+      <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={preference.expanded}
+        aria-label={preference.expanded ? "Свернуть историю" : "Открыть историю"}
+        sx={{ minHeight: 36, textTransform: "none", justifyContent: "center", px: 0.4, gap: 0.25 }}>
+        <Typography fontSize={12} fontWeight={650}>История</Typography>
+        {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -5, right: -3, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
+        <ExpandLessIcon sx={{ fontSize: 15, transform: preference.expanded ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
+      </Button>
+    </Paper>
+  </Box>;
+}
+
+export function ResultsPanel() {
+  const { history, preference, updatePreference, loaded } = useHistoryView();
+  const { expanded, showAll, cleared } = preference;
+  const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const list = useRef<HTMLDivElement>(null);
+  const requestId = useRef<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const recent = history.filter(entry => isRecent(entry, preference)).slice(0, 10);
+  const entries = showAll ? history.slice(0, historyLimit) : recent;
+  const newest = history[0]?.timestamp ?? 0;
+  const resize = useHostSize(setPopoverWidth, setPopoverHeight);
+  const frame = useFrameSize();
+  const [feedHeight, setFeedHeight] = useState(FEED_HEIGHT);
+  const ready = loaded && expanded && frame.height >= feedHeight - 4;
+
+  useEffect(() => {
+    void OBR.viewport.getHeight().then(height => {
+      if (Number.isFinite(height) && height > 0) setFeedHeight(Math.min(FEED_HEIGHT, Math.max(180, height - 90)));
+    }).catch(() => {});
     function done() { requestId.current = null; clearTimeout(timer.current); setBusy(false); }
     const offResult = OBR.broadcast.onMessage(`${SOURCE}/roll-result`, ({ data }) => {
       if ((data as RollResponse)?.rollId === requestId.current) done();
@@ -79,31 +129,22 @@ export function ResultsPanel() {
       const result = data as { rollId?: string; error?: string };
       if (result?.rollId === requestId.current) { setError(result.error || "Ошибка броска"); done(); }
     });
-    return () => { disposed = true; window.removeEventListener("storage", onStorage); offResult(); offError(); clearTimeout(timer.current); };
+    return () => { offResult(); offError(); clearTimeout(timer.current); };
   }, []);
-
-  useEffect(() => {
-    if (!loaded || !preference.current) return;
-    try { localStorage.setItem(preference.current, JSON.stringify({ expanded, cleared })); } catch {}
-  }, [expanded, cleared, loaded]);
-
-  useEffect(() => {
-    if (expanded) setSeen(newest);
-  }, [expanded, newest]);
 
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [newest, showAll, loaded]);
+  }, [newest, showAll, loaded, cleared]);
 
   useLayoutEffect(() => {
-    if (displayed) { resize(FEED_WIDTH, FULL_HEIGHT); return; }
-    const timerId = window.setTimeout(() => resize(LAUNCHER_WIDTH, DOCK_HEIGHT), frame.height > DOCK_HEIGHT ? 180 : 0);
+    if (loaded && expanded) { resize(FEED_WIDTH, feedHeight); return; }
+    const timerId = window.setTimeout(() => resize(FEED_WIDTH, 1), frame.height > 4 ? 180 : 0);
     return () => clearTimeout(timerId);
-  }, [displayed, resize]);
+  }, [loaded, expanded, feedHeight, resize]);
 
-  function toggle() {
-    if (!displayed) { setExpanded(true); if (!recent.length) setShowAll(true); }
-    else { setExpanded(false); setSeen(newest); setError(""); }
+  function clearFeed() {
+    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, showAll: false });
+    setError("");
   }
 
   const reroll = useCallback(async (entry: HistoryEntry) => {
@@ -122,34 +163,27 @@ export function ResultsPanel() {
     void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
   }, []);
 
-  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: LAUNCHER_WIDTH, height: DOCK_HEIGHT }}>
+  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: FEED_WIDTH, height: feedHeight }}>
     <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
-      sx={{ position: "absolute", right: 0, bottom: DOCK_HEIGHT, width: FEED_WIDTH, height: MAX_HISTORY_HEIGHT, display: "flex", flexDirection: "column", gap: 0.6, px: 0.6 }}>
+      sx={{ height: "100%", display: "flex", flexDirection: "column", gap: 0.85, px: 0.65, pb: 0.65 }}>
       <Box component="div" ref={list} data-testid="roll-feed" sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 0.2, scrollbarGutter: "stable" }}>
-        <Stack spacing={0.65} alignItems="flex-end" sx={{ minHeight: "100%", justifyContent: "flex-end", py: 0.25 }}>
+        <Stack spacing={0.75} alignItems="stretch" sx={{ minHeight: "100%", justifyContent: "flex-end", py: 0.25 }}>
           {showAll && history.length > historyLimit && <Button size="small" onClick={() => setHistoryLimit(limit => limit + HISTORY_PAGE_SIZE)}
-            sx={{ alignSelf: "center", bgcolor: "background.paper", textTransform: "none" }}>Более ранние броски</Button>}
-          {entries.length === 0 && <Typography color="text.secondary" textAlign="center" variant="body2" py={2}>Пока нет бросков</Typography>}
+            sx={{ alignSelf: "center", bgcolor: "background.paper", textTransform: "none" }}>Более ранние записи</Button>}
+          {entries.length === 0 && <Paper elevation={2} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "9px" }}>
+            <Typography color="text.secondary" textAlign="center" variant="body2">{cleared && !showAll ? "Лента очищена" : "Пока нет записей"}</Typography>
+          </Paper>}
           {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} newest={entry.id === entries[0]?.id} onReroll={reroll} onReplay={replay} busy={busy} />)}
         </Stack>
       </Box>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
-      <Stack direction="row" gap={0.6} alignItems="center" justifyContent="flex-end">
-        <Button size="small" color={showAll ? "primary" : "inherit"} startIcon={<HistoryIcon />} onClick={() => { setShowAll(value => !value); setHistoryLimit(HISTORY_PAGE_SIZE); }}
-          sx={{ borderRadius: "8px", bgcolor: "background.paper", textTransform: "none" }}>{showAll ? "Недавние" : "Вся история"}</Button>
-        <Button size="small" color="inherit" disabled={showAll || !recent.length} onClick={() => { setCleared(newest); setSeen(newest); setError(""); }}
-          sx={{ borderRadius: "8px", bgcolor: "background.paper", textTransform: "none" }}>Очистить ленту</Button>
+      <Stack direction="row" gap={0.6} alignItems="center" justifyContent="flex-end" sx={{ pr: 1, flexShrink: 0 }}>
+        <Paper elevation={2} sx={{ borderRadius: "8px" }}><Button size="small" color={showAll ? "primary" : "inherit"} startIcon={<HistoryIcon />} onClick={() => { updatePreference({ showAll: !showAll }); setHistoryLimit(HISTORY_PAGE_SIZE); }}
+          sx={{ borderRadius: "8px", minHeight: 34, textTransform: "none", px: 1.2 }}>{showAll ? "Недавние" : "Все записи"}</Button></Paper>
+        <Paper elevation={2} sx={{ borderRadius: "8px" }}><Button size="small" color="inherit" disabled={!entries.length} onClick={clearFeed}
+          sx={{ borderRadius: "8px", minHeight: 34, textTransform: "none", px: 1.2 }}>Очистить ленту</Button></Paper>
       </Stack>
     </Box>
-    <Paper elevation={3} sx={{ position: "absolute", right: 0, bottom: 4, width: LAUNCHER_WIDTH - 5, border: "1px solid", borderColor: "divider", borderRadius: "10px", bgcolor: "background.paper" }}>
-      <Button fullWidth color="inherit" size="small" onClick={toggle} aria-expanded={displayed} aria-label={displayed ? "Свернуть результаты" : "Открыть результаты"}
-        sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.75, gap: 0.25 }}>
-        <HistoryIcon color="primary" sx={{ fontSize: 17 }} />
-        <Typography fontSize={12} fontWeight={650}>Броски</Typography>
-        {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -5, right: -3, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
-        <ExpandLessIcon sx={{ fontSize: 18, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
-      </Button>
-    </Paper>
   </Box>;
 }
 
@@ -162,6 +196,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, onReroll, onReplay,
   const singleGroup = entry.groups?.length === 1 && !/[*/(),]/.test(entry.notation) && !entry.notation.trim().startsWith("-");
   const extra = singleGroup ? entry.total - entry.groups![0].total : 0;
   const toggle = () => setOverride(!expanded);
+  const compactValues = entry.groups?.map(group => `[${group.values.map(([value, kept]) => kept ? value : `(${value})`).join(", ")}]`).join(" ");
   return <Paper elevation={2} className="df-result-card" sx={{ width: "100%", borderRadius: "8px", borderLeft: "3px solid", borderColor: color, py: 0.65, px: 0.8, bgcolor: "background.paper" }}>
     <Stack direction="row" gap={0.65} alignItems="center">
       <Box component="div" flex={1} minWidth={0}>
@@ -170,7 +205,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, onReroll, onReplay,
           <Typography fontSize={11} color={color} fontWeight={650} noWrap>{entry.name}</Typography>
           <Typography color="text.secondary" fontSize={10} noWrap>{scope || timestamp}</Typography>
         </Stack>
-        <Typography fontSize={12} fontWeight={650} noWrap>{entry.notation}</Typography>
+        <Typography fontSize={12} fontWeight={650} noWrap title={`${entry.notation} ${compactValues || ""}`}>{entry.notation}{!expanded && compactValues && <Typography component="span" color="text.secondary" fontSize={11} fontWeight={500}> · {compactValues}</Typography>}</Typography>
       </Box>
       <Typography fontSize={23} fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>{entry.total}</Typography>
       <Stack direction="row" spacing={0.1}>

@@ -29,7 +29,7 @@ export const targetLabels: Record<RollTarget, string> = { everyone: "Все", se
 const targetIcons = { everyone: GroupsOutlinedIcon, self: PersonOutlineIcon, dm: SecurityOutlinedIcon, gm_only: VisibilityOffOutlinedIcon };
 const setActionWidth = (width: number) => OBR.action.setWidth(width);
 const setActionHeight = (height: number) => OBR.action.setHeight(height);
-const WIDE = 308;
+const WIDE = 294;
 const NARROW = 72;
 const PANEL_HEIGHT = 490;
 
@@ -101,13 +101,13 @@ export function RollPanel() {
         {SIDES.map(sides => <DieRow key={sides} sides={sides} style={style} selected={pool[sides] || emptySelection} wide={wide && expanded} onChange={changeDie} />)}
       </Stack>
       <Stack direction="row" gap={0.6} alignItems="stretch" sx={{ minHeight: 47 }}>
-        <Tooltip title="Наборы кубиков" enterDelay={400} disableInteractive disableFocusListener>
-          <IconButton aria-label="Наборы кубиков" onClick={openPresets}
+        <Tooltip title={expanded ? "Сбросить выбор" : "Наборы кубиков"} enterDelay={400} disableInteractive disableFocusListener>
+          <IconButton aria-label={expanded ? "Сбросить выбор" : "Наборы кубиков"} onClick={expanded ? clear : openPresets}
             sx={{ width: 54, flexShrink: 0, border: "1px solid", borderColor: "divider", borderRadius: "11px", color: "primary.main", bgcolor: "background.paper" }}>
-            <StyleOutlinedIcon />
+            {expanded ? <ClearIcon /> : <StyleOutlinedIcon />}
           </IconButton>
         </Tooltip>
-        {expanded && wide && <RollBar notation={notation} target={target} onTarget={changeTarget} onClear={clear} onRoll={() => void roll()} busy={busy} />}
+        {expanded && wide && <RollBar notation={notation} target={target} onTarget={changeTarget} onRoll={() => void roll()} busy={busy} />}
       </Stack>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Stack>
@@ -138,16 +138,16 @@ const DieRow = memo(function DieRow({ sides, style, selected, wide, onChange }: 
       <Stack direction="row" gap={0.35} alignItems="center" sx={{ p: 0.35, borderRadius: "9px", bgcolor: "background.paper" }}>
         <Tooltip title="Преимущество" enterDelay={400} disableInteractive disableFocusListener>
           <IconButton aria-label={`Преимущество d${sides}`} aria-pressed={selected.keep === "high"}
-            sx={{ ...control, color: selected.keep === "high" ? "success.main" : "text.secondary", bgcolor: selected.keep === "high" ? "action.selected" : "transparent" }}
+            sx={{ ...control, color: selected.keep === "high" ? "#b6f1c8" : "text.secondary", bgcolor: selected.keep === "high" ? "rgba(54, 160, 92, .35)" : "transparent" }}
             onClick={() => keep("high")} onContextMenu={event => { event.preventDefault(); keep("low"); }}>
-            <Badge color="success" badgeContent={selected.keep === "high" ? selected.extra : 0}><KeyboardArrowUpIcon /></Badge>
+            <Badge color="success" badgeContent={selected.keep === "high" ? selected.extra : 0}><KeyboardArrowUpIcon sx={{ stroke: "currentColor", strokeWidth: 0.65 }} /></Badge>
           </IconButton>
         </Tooltip>
         <Tooltip title="Помеха" enterDelay={400} disableInteractive disableFocusListener>
           <IconButton aria-label={`Помеха d${sides}`} aria-pressed={selected.keep === "low"}
-            sx={{ ...control, color: selected.keep === "low" ? "error.main" : "text.secondary", bgcolor: selected.keep === "low" ? "action.selected" : "transparent" }}
+            sx={{ ...control, color: selected.keep === "low" ? "#ffc2ba" : "text.secondary", bgcolor: selected.keep === "low" ? "rgba(195, 64, 59, .35)" : "transparent" }}
             onClick={() => keep("low")} onContextMenu={event => { event.preventDefault(); keep("high"); }}>
-            <Badge color="error" badgeContent={selected.keep === "low" ? selected.extra : 0}><KeyboardArrowDownIcon /></Badge>
+            <Badge color="error" badgeContent={selected.keep === "low" ? selected.extra : 0}><KeyboardArrowDownIcon sx={{ stroke: "currentColor", strokeWidth: 0.65 }} /></Badge>
           </IconButton>
         </Tooltip>
       </Stack>
@@ -164,7 +164,7 @@ const DieRow = memo(function DieRow({ sides, style, selected, wide, onChange }: 
   </Stack>;
 });
 
-function RollBar({ notation, target, busy, onRoll, onClear, onTarget }: { notation: string; target: RollTarget; busy: boolean; onRoll: () => void; onClear: () => void; onTarget: (target: RollTarget) => void }) {
+function RollBar({ notation, target, busy, onRoll, onTarget }: { notation: string; target: RollTarget; busy: boolean; onRoll: () => void; onTarget: (target: RollTarget) => void }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -178,11 +178,13 @@ function RollBar({ notation, target, busy, onRoll, onClear, onTarget }: { notati
   }, [open]);
   const Icon = targetIcons[target];
   return <Box component="div" ref={root} className="df-roll-bar df-slide-in" sx={{ position: "relative", display: "flex", alignItems: "stretch", gap: "5px", flex: 1, minWidth: 0 }}>
-    <IconButton title="Очистить" aria-label="Очистить" size="small" onClick={onClear} sx={{ width: 34, flexShrink: 0, borderRadius: "9px", border: "1px solid", borderColor: "divider" }}><ClearIcon /></IconButton>
     <Box component="div" sx={{ flex: 1, minWidth: 0, display: "flex", bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "9px", opacity: !notation.trim() || busy ? 0.65 : 1, transition: "opacity 120ms" }}>
-      <Button color="inherit" disabled={busy || !notation.trim()} onClick={onRoll} sx={{ flex: 1, minWidth: 0, px: 1, py: 0.65, flexDirection: "column", alignItems: "flex-start", textTransform: "none", color: "inherit", borderRadius: "9px 0 0 9px" }}>
-        <Stack direction="row" alignItems="center" gap={0.65} width="100%"><Typography fontSize={13} fontWeight={700}>{busy ? "Бросок…" : "Бросить"}</Typography><Icon sx={{ fontSize: 15 }} /><Typography noWrap fontSize={11}>{targetLabels[target]}</Typography></Stack>
-        <Typography noWrap fontSize={11} sx={{ maxWidth: "100%" }}>{notation || "Выбери кубики"}</Typography>
+      <Button color="inherit" disabled={busy || !notation.trim()} onClick={onRoll} title={notation} aria-label={`Бросить ${targetLabels[target]} ${notation}`}
+        sx={{ flex: 1, minWidth: 0, px: 1.15, py: 0.6, gap: 0.7, justifyContent: "space-between", textTransform: "none", color: "inherit", borderRadius: "9px 0 0 9px" }}>
+        <Typography fontSize={17} fontWeight={800}>{busy ? "Бросок…" : "Бросить"}</Typography>
+        <Stack direction="row" alignItems="center" gap={0.45} sx={{ minWidth: 0 }}>
+          <Icon sx={{ fontSize: 16, flexShrink: 0 }} /><Typography noWrap fontSize={11}>{targetLabels[target]}</Typography>
+        </Stack>
       </Button>
       <IconButton ref={toggle} aria-label="Видимость броска" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)} color="inherit" size="small" sx={{ width: 32, flexShrink: 0, borderRadius: "0 9px 9px 0", borderLeft: "1px solid rgba(0,0,0,.2)" }}><ArrowDropDownIcon sx={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 140ms" }} /></IconButton>
     </Box>

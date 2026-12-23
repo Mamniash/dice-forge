@@ -1,0 +1,54 @@
+.df-critical {
+  --arena-unit: min(100vw / 4.65, 100vh / 2.65);
+  --effect-color: #ffce68;
+  position: absolute;
+  left: calc(50% + var(--die-x) * var(--arena-unit));
+  top: calc(50% + var(--die-z) * var(--arena-unit));
+  width: calc(var(--arena-unit) * .32);
+  height: calc(var(--arena-unit) * .32);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  color: var(--effect-color);
+}
+.df-critical-1 { --effect-color: #ff6966; }
+.df-critical-ring, .df-critical-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  box-shadow: 0 0 12px currentColor, inset 0 0 5px currentColor;
+  animation: df-critical-ring 950ms cubic-bezier(.15,.55,.3,1) both;
+}
+.df-critical-halo { border-width: 1px; animation-delay: 110ms; opacity: 0; }
+.df-critical-1 .df-critical-ring { border-style: dashed; animation-name: df-critical-miss; }
+.df-critical-1 .df-critical-halo { border-style: dashed; animation-name: df-critical-miss; }
+.df-critical-number {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  font-size: clamp(18px, 2.1vw, 29px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 5px #000, 0 0 12px currentColor;
+  animation: df-critical-number 1.55s ease-out both;
+}
+@keyframes df-critical-ring {
+  0% { opacity: 0; transform: scale(.85); }
+  16% { opacity: .95; }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes df-critical-miss {
+  0% { opacity: 0; transform: scale(1.7) rotate(-18deg); }
+  15% { opacity: .9; }
+  100% { opacity: 0; transform: scale(.8) rotate(25deg); }
+}
+@keyframes df-critical-number {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(.8); }
+  14%, 60% { opacity: 1; }
+  35% { transform: translate(-50%, -20px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -32px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .df-critical-ring, .df-critical-halo { animation: none; opacity: .6; }
+  .df-critical-number { animation: none; transform: translate(-50%, -16px); }
+}
