@@ -119,13 +119,12 @@ function useHistoryView() {
 }
 
 export function HistoryDock() {
-  const { history, preference, updatePreference, loaded } = useHistoryView();
+  const view = useHistoryView();
+  const { history, preference, updatePreference, loaded } = view;
   const { expanded } = preference;
-  const displayed = loaded && expanded;
-  useHistoryPopover(loaded, expanded);
   const entries = history.filter(entry => isRecent(entry, preference));
   const newest = history[0]?.timestamp ?? 0;
-  const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
+  useHistoryPopover(loaded, expanded);
 
   useEffect(() => {
     if (loaded && preference.autoOpen && entries.length && !expanded) {
@@ -136,6 +135,16 @@ export function HistoryDock() {
   useEffect(() => {
     if (loaded && expanded && newest > preference.seen) updatePreference({ seen: newest });
   }, [loaded, expanded, newest, preference.seen, updatePreference]);
+
+  return <HistoryDockControls {...view} />;
+}
+
+function HistoryDockControls({ history, preference, updatePreference, loaded }: ReturnType<typeof useHistoryView>) {
+  const { expanded } = preference;
+  const displayed = loaded && expanded;
+  const entries = history.filter(entry => isRecent(entry, preference));
+  const newest = history[0]?.timestamp ?? 0;
+  const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
 
   function toggle() {
     updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
@@ -167,7 +176,8 @@ export function HistoryDock() {
 }
 
 export function ResultsPanel() {
-  const { history, preference, loaded } = useHistoryView();
+  const view = useHistoryView();
+  const { history, preference, loaded } = view;
   const { expanded, cleared } = preference;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -270,7 +280,9 @@ export function ResultsPanel() {
       </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Box>
-
+    {/* The feed iframe is above the dock in Owlbear; its identically positioned controls
+        remain clickable until the feed closes. */}
+    {loaded && <HistoryDockControls {...view} />}
   </Box>;
 }
 
