@@ -20,6 +20,7 @@ import "./panelMotion.css";
 export const HISTORY_POPOVER_ID = getPluginId("results");
 export const FEED_WIDTH = 348;
 export const DOCK_WIDTH = 112;
+export const DOCK_FRAME_WIDTH = 160;
 export const DOCK_HEIGHT = 48;
 // The result list has 2 px of bottom padding; this leaves a matching gap above and below the dock.
 const FEED_OFFSET = 42;
@@ -83,8 +84,55 @@ function useHistoryView() {
   return { history, preference, updatePreference, loaded };
 }
 
-export function ResultsPanel() {
+export function HistoryDock() {
   const { history, preference, updatePreference, loaded } = useHistoryView();
+  const { expanded } = preference;
+  const displayed = loaded && expanded;
+  const entries = history.filter(entry => isRecent(entry, preference));
+  const newest = history[0]?.timestamp ?? 0;
+  const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
+
+  useEffect(() => {
+    if (loaded && preference.autoOpen && entries.length && !expanded) {
+      updatePreference({ expanded: true, autoOpen: false, seen: newest });
+    }
+  }, [loaded, preference.autoOpen, entries.length, expanded, newest, updatePreference]);
+
+  useEffect(() => {
+    if (loaded && expanded && newest > preference.seen) updatePreference({ seen: newest });
+  }, [loaded, expanded, newest, preference.seen, updatePreference]);
+
+  function toggle() {
+    updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
+  }
+
+  function clearFeed() {
+    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false, autoOpen: true });
+  }
+
+  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_FRAME_WIDTH, height: DOCK_HEIGHT }}>
+    <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
+      <Paper elevation={1} className={`df-dock-clear ${displayed ? "df-dock-clear-visible" : ""}`} aria-hidden={!displayed}
+        sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
+        <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
+          <IconButton aria-label="Очистить историю" disabled={!displayed || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "999px" }}><DeleteOutlineIcon /></IconButton>
+        </span></Tooltip>
+      </Paper>
+      <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
+        <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
+          aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
+          sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
+          <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
+          {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
+          <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
+        </Button>
+      </Paper>
+    </Stack>
+  </Box>;
+}
+
+export function ResultsPanel() {
+  const { history, preference, loaded } = useHistoryView();
   const { expanded, cleared } = preference;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -95,8 +143,6 @@ export function ResultsPanel() {
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
   const entries = allEntries.slice(0, historyLimit);
   const beforePrepend = useRef<{ height: number; top: number }>();
-  const newest = history[0]?.timestamp ?? 0;
-  const unseen = allEntries.filter(entry => entry.timestamp > preference.seen).length;
   const newestId = entries[0]?.id;
   const resize = useHostSize(setPopoverWidth, setPopoverHeight);
   const frame = useFrameSize();
@@ -123,12 +169,8 @@ export function ResultsPanel() {
   }, []);
 
   useEffect(() => {
-    if (loaded && preference.autoOpen && newestId && !expanded) updatePreference({ expanded: true, autoOpen: false, seen: newest });
-  }, [loaded, preference.autoOpen, newestId, expanded, newest, updatePreference]);
-
-  useEffect(() => {
-    if (loaded && expanded && newest > preference.seen) updatePreference({ seen: newest });
-  }, [loaded, expanded, newest, preference.seen, updatePreference]);
+    if (!expanded) setError("");
+  }, [expanded]);
 
   useLayoutEffect(() => {
     if (!loaded) return;
@@ -154,7 +196,7 @@ export function ResultsPanel() {
 
   useLayoutEffect(() => {
     if (displayed) { resize(FEED_WIDTH, feedHeight + FEED_OFFSET); return; }
-    const timerId = window.setTimeout(() => resize(DOCK_WIDTH, DOCK_HEIGHT), frame.height > DOCK_HEIGHT + 4 ? 180 : 0);
+    const timerId = window.setTimeout(() => resize(FEED_WIDTH, 1), frame.height > 4 ? 180 : 0);
     return () => clearTimeout(timerId);
   }, [displayed, feedHeight, resize]);
 
@@ -172,16 +214,6 @@ export function ResultsPanel() {
     beforePrepend.current = undefined;
   }, [historyLimit]);
 
-  function toggle() {
-    updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
-    setError("");
-  }
-
-  function clearFeed() {
-    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false, autoOpen: true });
-    setError("");
-  }
-
   const reroll = useCallback(async (entry: HistoryEntry) => {
     if (busy) return;
     setError(""); setBusy(true);
@@ -198,7 +230,7 @@ export function ResultsPanel() {
     void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
   }, []);
 
-  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_WIDTH, height: DOCK_HEIGHT }}>
+  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: FEED_WIDTH, height: FEED_OFFSET }}>
     <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
       sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
       <SimpleBar className="df-history-scroll" autoHide={false} style={{ flex: 1, minHeight: 0, height: "100%" }}
@@ -213,23 +245,7 @@ export function ResultsPanel() {
       </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Box>
-    <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
-      <Paper elevation={1} className={`df-dock-clear ${ready ? "df-dock-clear-visible" : ""}`} aria-hidden={!ready}
-        sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
-        <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
-          <IconButton aria-label="Очистить историю" disabled={!ready || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "999px" }}><DeleteOutlineIcon /></IconButton>
-        </span></Tooltip>
-      </Paper>
-      <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
-        <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
-          aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
-          sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
-          <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
-          {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
-          <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
-        </Button>
-      </Paper>
-    </Stack>
+
   </Box>;
 }
 
