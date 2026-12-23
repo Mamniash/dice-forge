@@ -174,3 +174,21 @@
 @media (prefers-reduced-motion: reduce) {
   .df-dock-clear { transition: none; }
 }
+
+/* The existing SimpleBar track overlays the cards, keeping their right edge aligned. */
+.df-history-scroll .simplebar-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.df-history-scroll .simplebar-track.simplebar-vertical {
+  right: 0;
+  width: 7px;
+}
+.df-history-scroll .simplebar-scrollbar:before {
+  left: 3px;
+  right: 1px;
+}
+.df-history-scroll .simplebar-track.simplebar-horizontal {
+  display: none;
+}

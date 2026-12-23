@@ -1,5 +1,8 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { Alert, Box, Button, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import SimpleBar from "simplebar-react";
+import "simplebar-react/dist/simplebar.min.css";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -195,29 +198,30 @@ export function ResultsPanel() {
 
   return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_WIDTH, height: DOCK_HEIGHT }}>
     <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
-      sx={{ position: "absolute", right: 0, bottom: DOCK_HEIGHT, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: 1.2 }}>
-      <Box component="div" ref={list} onScroll={loadOlder} data-testid="roll-feed" sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowAnchor: "none", pl: 0.4, direction: "rtl", scrollbarGutter: "stable" }}>
-        <Stack alignItems="flex-end" sx={{ gap: "6px", minHeight: "100%", justifyContent: "flex-end", direction: "ltr", py: "2px" }}>
+      sx={{ position: "absolute", right: 0, bottom: DOCK_HEIGHT, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
+      <SimpleBar className="df-history-scroll" autoHide={false} style={{ flex: 1, minHeight: 0, height: "100%" }}
+        scrollableNodeProps={{ ref: list, onScroll: loadOlder, "data-testid": "roll-feed", style: { overflowAnchor: "none" } }}>
+        <Stack alignItems="flex-end" sx={{ gap: "6px", flex: 1, justifyContent: "flex-end", py: "2px" }}>
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет бросков"}</Typography>
           </Paper>}
           {[...entries].reverse().map(entry => <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId}
             onReroll={reroll} onReplay={replay} busy={busy} />)}
         </Stack>
-      </Box>
+      </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Box>
     <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
-      <Paper elevation={3} className={`df-dock-clear ${ready ? "df-dock-clear-visible" : ""}`} aria-hidden={!ready}
-        sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper" }}>
+      <Paper elevation={1} className={`df-dock-clear ${ready ? "df-dock-clear-visible" : ""}`} aria-hidden={!ready}
+        sx={{ borderRadius: "999px", bgcolor: theme => alpha(theme.palette.background.paper, 0.94), backgroundImage: "none" }}>
         <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
-          <IconButton aria-label="Очистить историю" disabled={!ready || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "8px" }}><DeleteOutlineIcon /></IconButton>
+          <IconButton aria-label="Очистить историю" disabled={!ready || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "999px" }}><DeleteOutlineIcon /></IconButton>
         </span></Tooltip>
       </Paper>
-      <Paper elevation={3} sx={{ border: "1px solid", borderColor: "divider", borderRadius: "9px", bgcolor: "background.paper", width: DOCK_WIDTH - 3 }}>
+      <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => alpha(theme.palette.background.paper, 0.94), backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
         <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
-          sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45 }}>
+          sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
           <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
           {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
           <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
@@ -241,7 +245,7 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
   return <Paper elevation={featured ? 4 : 2}
     className={`df-result-card ${featured ? "df-card-featured" : "df-card-compact"} ${arriving ? "df-card-arriving" : ""}`}
     data-testid="result-card" data-current={newest} sx={{ borderRadius: "10px", border: "1px solid", borderColor: "divider", borderLeft: "4px solid", borderLeftColor: color,
-      bgcolor: featured ? "background.paper" : "background.default", overflow: "hidden", flexShrink: 0 }}>
+      bgcolor: theme => alpha(theme.palette.background.paper, featured ? 1 : 0.94), backgroundImage: "none", overflow: "hidden", flexShrink: 0 }}>
     <Stack direction="row" alignItems="stretch" sx={{ height: "100%", px: featured ? 1.1 : 0.8, py: featured ? 0.75 : 0.45, gap: 0.7 }}>
       <Stack flex={1} minWidth={0} justifyContent="center" gap={0.35}>
         <Stack direction="row" alignItems="center" gap={0.5} sx={{ minWidth: 0 }}>
