@@ -19,6 +19,7 @@ OBR.onReady(() => {
     transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" },
     disableClickAway: true,
     hidePaper: true,
-    marginThreshold: 16,
+    // Keep the entire feed clear of Owlbear's right tool rail and bottom controls.
+    marginThreshold: 82,
   });
 });

@@ -1,5 +1,5 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { Alert, Badge, Box, Button, IconButton, MenuItem, Select, Stack, TextField, Tooltip, Typography } from "@mui/material";
+import { Alert, Badge, Box, Button, IconButton, Stack, TextField, Tooltip, Typography } from "@mui/material";
 import RemoveCircleOutlineIcon from "@mui/icons-material/RemoveCircleOutline";
 import AddCircleOutlineIcon from "@mui/icons-material/AddCircleOutline";
 import ClearIcon from "@mui/icons-material/Clear";
@@ -8,7 +8,13 @@ import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import LocalFireDepartmentOutlinedIcon from "@mui/icons-material/LocalFireDepartmentOutlined";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import { useEffect, useRef, useState } from "react";
+import ArrowDropDownIcon from "@mui/icons-material/ArrowDropDown";
+import CheckIcon from "@mui/icons-material/Check";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
+import SecurityOutlinedIcon from "@mui/icons-material/SecurityOutlined";
+import VisibilityOffOutlinedIcon from "@mui/icons-material/VisibilityOffOutlined";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { RollResponse, RollTarget } from "./bridge";
 import { selectedStyle, STYLE_KEY } from "./visual";
 import { DiceStyle } from "../types/DiceStyle";
@@ -18,11 +24,18 @@ import { DicePreview } from "../previews/DicePreview";
 import { SIDES, Sides, Selection, Pool, emptySelection, poolNotation, updateSelection } from "./quickRoll";
 import { MANUAL_SOURCE, submitRoll } from "./submitRoll";
 import { HistoryEntry, historyKey, readHistory } from "./history";
+import { useFrameSize, useHostSize } from "./useHostSize";
+import "./panelMotion.css";
 
 const styles = diceSets.filter(set => set.id !== "all");
 const TARGET_KEY = "com.mamniash.dice-forge/target";
 const PINS_KEY = "com.mamniash.dice-forge/pinned-formulas";
 export const targetLabels: Record<RollTarget, string> = { everyone: "Все", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" };
+const targetIcons = { everyone: GroupsOutlinedIcon, self: PersonOutlineIcon, dm: SecurityOutlinedIcon, gm_only: VisibilityOffOutlinedIcon };
+const setActionWidth = (width: number) => OBR.action.setWidth(width);
+const setActionHeight = (height: number) => OBR.action.setHeight(height);
+const WIDE = 286;
+const NARROW = 72;
 
 function readPins(): string[] {
   try { const values = JSON.parse(localStorage.getItem(PINS_KEY) || "[]"); return Array.isArray(values) ? values.filter(value => typeof value === "string").slice(0, 10) : []; }
@@ -49,11 +62,17 @@ export function RollPanel() {
   const storageKey = useRef("");
   const notation = mode === "formula" ? formula : poolNotation(pool);
   const expanded = mode !== "quick" || Boolean(notation) || Boolean(error);
+  const { width } = useFrameSize();
+  const wide = width >= WIDE - 8;
+  const resize = useHostSize(setActionWidth, setActionHeight);
 
-  useEffect(() => {
-    void OBR.action.setWidth(expanded ? 286 : 72).catch(console.warn);
-    void OBR.action.setHeight(mode === "quick" ? 542 : mode === "presets" ? 450 : 590).catch(console.warn);
-  }, [expanded, mode]);
+  useLayoutEffect(() => {
+    // Keep the height stable during the normal roll interaction, and collapse only after the controls fade out.
+    const height = mode === "formula" ? 590 : mode === "presets" ? 450 : 542;
+    if (expanded) { resize(WIDE, height); return; }
+    const timer = window.setTimeout(() => resize(NARROW, height), wide ? 115 : 0);
+    return () => clearTimeout(timer);
+  }, [expanded, mode, resize, wide]);
 
   useEffect(() => {
     let disposed = false;
@@ -86,9 +105,9 @@ export function RollPanel() {
     setTarget(value);
     try { localStorage.setItem(TARGET_KEY, value); } catch {}
   }
-  function changeDie(sides: Sides, change: Partial<Selection>) {
+  const changeDie = useCallback((sides: Sides, change: Partial<Selection>) => {
     setPool(previous => updateSelection(previous, sides, change)); setError("");
-  }
+  }, []);
   function togglePin(value: string) {
     const next = pins.includes(value) ? pins.filter(item => item !== value) : [value, ...pins].slice(0, 10);
     setPins(next); try { localStorage.setItem(PINS_KEY, JSON.stringify(next)); } catch {}
@@ -115,11 +134,11 @@ export function RollPanel() {
   </IconButton></Tooltip>;
 
   return <Box component="main" sx={{ width: "100%", height: "100vh", overflowY: "auto", px: 0.75, py: 0.75 }}>
-    <Stack spacing={0.75} sx={{ width: "100%" }}>
-      {mode === "quick" && <Stack spacing={0.65} aria-label="Выбор кубиков">
-        {SIDES.map(sides => <DieRow key={sides} sides={sides} style={style} selected={pool[sides] || emptySelection} change={update => changeDie(sides, update)} />)}
+    <Stack spacing={0.75} className="df-roll-panel" sx={{ width: "100%" }}>
+      {(mode === "quick" || !wide) && <Stack spacing={0.65} aria-label="Выбор кубиков">
+        {SIDES.map(sides => <DieRow key={sides} sides={sides} style={style} selected={pool[sides] || emptySelection} wide={wide && expanded} onChange={changeDie} />)}
       </Stack>}
-      {mode === "formula" && <Stack spacing={0.6}>
+      {mode === "formula" && wide && <Stack spacing={0.6} className="df-slide-in">
         <Stack direction="row" alignItems="center" gap={0.4}>
           <IconButton title="К кубикам" size="small" onClick={clear}><ArrowBackIcon fontSize="small" /></IconButton>
           <Typography variant="subtitle2" sx={{ flex: 1 }}>Формула</Typography>
@@ -140,7 +159,7 @@ export function RollPanel() {
           {!help && !pins.length && !recent.length && <Typography variant="caption" color="text.secondary" display="block" p={1}>Здесь будут недавние формулы</Typography>}
         </Box>
       </Stack>}
-      {mode === "presets" && <Stack spacing={0.75}>
+      {mode === "presets" && wide && <Stack spacing={0.75} className="df-slide-in">
         <Stack direction="row" alignItems="center"><IconButton size="small" title="Назад" onClick={() => setMode("quick")}><ArrowBackIcon fontSize="small" /></IconButton><Typography variant="subtitle2">Наборы кубиков</Typography></Stack>
         <Box component="div" sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 0.75 }}>
           {styles.map(set => <Button key={set.id} color="inherit" variant="outlined" onClick={() => changeStyle(set.dice[0].style)}
@@ -150,49 +169,39 @@ export function RollPanel() {
           </Button>)}
         </Box>
       </Stack>}
-      {mode !== "presets" && <>
-        {expanded ? <Stack direction="row" alignItems="stretch" gap={0.55}>
-          <IconButton title="Очистить" aria-label="Очистить" size="small" onClick={clear} sx={{ width: 42, borderRadius: "9px", border: "1px solid", borderColor: "divider" }}><ClearIcon /></IconButton>
-          <Button fullWidth variant="contained" disabled={busy || !notation.trim()} onClick={() => void roll()}
-            sx={{ flex: 1, flexDirection: "column", alignItems: "flex-start", minWidth: 0, textTransform: "none", minHeight: 43, borderRadius: "8px", px: 1 }}>
-            <Typography fontSize={13} fontWeight={700}>{busy ? "Бросок…" : "Бросить"}</Typography>
-            <Typography noWrap variant="caption" sx={{ maxWidth: "100%" }}>{notation}</Typography>
-          </Button>
-          <Select size="small" title="Кто видит бросок" aria-label="Видимость" value={target} onChange={e => changeTarget(e.target.value as RollTarget)}
-            sx={{ maxWidth: 90, fontSize: 11, "& .MuiSelect-select": { pl: 0.6, pr: "22px!important" } }}>
-            {Object.entries(targetLabels).map(([key, label]) => <MenuItem key={key} value={key}>{label}</MenuItem>)}
-          </Select>
-        </Stack> : formulaButton}
-        {expanded && mode === "quick" && <Stack direction="row" gap={0.7}>{formulaButton}{presetButton}</Stack>}
-        {!expanded && presetButton}
-        {expanded && mode === "formula" && presetButton}
+      {(mode !== "presets" || !wide) && <>
+        {expanded && wide ? <RollBar notation={notation} target={target} onTarget={changeTarget} onClear={clear} onRoll={() => void roll()} busy={busy} /> : formulaButton}
+        {expanded && wide && mode === "quick" && <Stack direction="row" gap={0.7} className="df-slide-in">{formulaButton}{presetButton}</Stack>}
+        {(!expanded || !wide) && presetButton}
+        {expanded && wide && mode === "formula" && presetButton}
       </>}
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Stack>
   </Box>;
 }
 
-function DieRow({ sides, style, selected, change }: { sides: Sides; style: DiceStyle; selected: Selection; change: (selection: Partial<Selection>) => void }) {
+const DieRow = memo(function DieRow({ sides, style, selected, wide, onChange }: { sides: Sides; style: DiceStyle; selected: Selection; wide: boolean; onChange: (sides: Sides, selection: Partial<Selection>) => void }) {
   const die = `D${sides}` as DiceType;
   const active = selected.count > 0;
   const control = { width: 28, height: 31, minWidth: 0, borderRadius: "7px" };
+  const change = (selection: Partial<Selection>) => onChange(sides, selection);
   function keep(mode: "high" | "low") {
     const next = selected.keep === mode ? selected.extra + 1 : selected.keep === "normal" ? 1 : selected.extra - 1;
     change({ keep: next > 0 ? (selected.keep === "normal" || selected.keep === mode ? mode : selected.keep) : "normal", extra: Math.max(0, next) });
   }
   return <Stack direction="row" gap={0.45} alignItems="center" data-testid={`dice-d${sides}`}
-    sx={{ width: "fit-content", maxWidth: "100%", minHeight: 55, bgcolor: active ? "action.selected" : "transparent", borderRadius: "10px" }}>
-    <Tooltip title={`d${sides} · ЛКМ +1, ПКМ −1`}>
+    sx={{ width: "100%", minHeight: 55, bgcolor: active && wide ? "action.selected" : "transparent", borderRadius: "10px", transition: "background-color 130ms ease" }}>
+    <Tooltip title={`d${sides} · ЛКМ +1, ПКМ −1`} enterDelay={650} leaveDelay={0} disableInteractive disableFocusListener>
       <Button color="inherit" size="small" aria-label={`Добавить d${sides}`}
         onClick={() => change({ count: selected.count + 1 })} onContextMenu={event => { event.preventDefault(); change({ count: selected.count - 1 }); }}
-        sx={{ width: 54, height: 53, flexShrink: 0, minWidth: 0, justifyContent: "center", flexDirection: "column", gap: 0,
+        className="df-die-button" aria-pressed={active} sx={{ width: 54, height: 53, flexShrink: 0, minWidth: 0, justifyContent: "center", flexDirection: "column", gap: 0,
           textTransform: "none", border: "1px solid", borderColor: active ? "primary.main" : "divider", borderRadius: "11px", bgcolor: active ? "action.selected" : "background.paper", py: 0.25 }}>
         <Badge badgeContent={selected.count} color="primary" overlap="circular"><DicePreview diceType={die} diceStyle={style} size="medium" /></Badge>
         <Typography fontSize={10} lineHeight={1.1} fontWeight={600}>d{sides}</Typography>
       </Button>
     </Tooltip>
-    {active && <>
-      <Tooltip title="ЛКМ + преимущество, ПКМ + помеха; противоположное нажатие уменьшает количество">
+    {active && wide && <Stack direction="row" alignItems="center" justifyContent="space-evenly" flex={1} alignSelf="stretch" minWidth={0} className="df-slide-in" sx={{ pr: 0.35 }}>
+      <Tooltip title="Преимущество — ЛКМ, помеха — ПКМ" enterDelay={450} leaveDelay={0} disableInteractive disableFocusListener>
         <Button aria-label={`Преимущество или помеха d${sides}`} size="small"
           color={selected.keep === "high" ? "success" : selected.keep === "low" ? "warning" : "inherit"}
           onClick={() => keep("high")} onContextMenu={event => { event.preventDefault(); keep("low"); }}
@@ -203,12 +212,40 @@ function DieRow({ sides, style, selected, change }: { sides: Sides; style: DiceS
       <IconButton title={`Уменьшить бонус d${sides}`} size="small" sx={control} onClick={() => change({ bonus: selected.bonus - 1 })}><RemoveCircleOutlineIcon fontSize="small" /></IconButton>
       <Typography width={23} textAlign="center" fontSize={12}>{selected.bonus > 0 ? "+" : ""}{selected.bonus}</Typography>
       <IconButton title={`Увеличить бонус d${sides}`} size="small" sx={control} onClick={() => change({ bonus: selected.bonus + 1 })}><AddCircleOutlineIcon fontSize="small" /></IconButton>
-      <Tooltip title="Взрывные кубики: ЛКМ +1, ПКМ −1">
+      <Tooltip title="Взрывы: ЛКМ +1, ПКМ −1" enterDelay={450} leaveDelay={0} disableInteractive disableFocusListener>
         <IconButton size="small" aria-label={`Взрывы d${sides}`} sx={control} color={selected.explosions ? "warning" : "default"}
           onClick={() => change({ explosions: selected.explosions + 1 })} onContextMenu={event => { event.preventDefault(); change({ explosions: selected.explosions - 1 }); }}>
           <Badge badgeContent={selected.explosions} color="warning"><LocalFireDepartmentOutlinedIcon fontSize="small" /></Badge>
         </IconButton>
       </Tooltip>
-    </>}
+    </Stack>}
   </Stack>;
+});
+
+function RollBar({ notation, target, busy, onRoll, onClear, onTarget }: { notation: string; target: RollTarget; busy: boolean; onRoll: () => void; onClear: () => void; onTarget: (target: RollTarget) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); toggle.current?.focus(); } };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape, true);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", escape, true); };
+  }, [open]);
+  const Icon = targetIcons[target];
+  return <Box component="div" ref={root} className="df-roll-bar df-slide-in" sx={{ position: "relative", display: "flex", alignItems: "stretch", gap: "5px", width: "100%" }}>
+    <IconButton title="Очистить" aria-label="Очистить" size="small" onClick={onClear} sx={{ width: 42, borderRadius: "9px", border: "1px solid", borderColor: "divider" }}><ClearIcon /></IconButton>
+    <Box component="div" sx={{ flex: 1, minWidth: 0, display: "flex", bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "9px", opacity: !notation.trim() || busy ? 0.65 : 1, transition: "opacity 120ms" }}>
+      <Button color="inherit" disabled={busy || !notation.trim()} onClick={onRoll} sx={{ flex: 1, minWidth: 0, px: 1, py: 0.65, flexDirection: "column", alignItems: "flex-start", textTransform: "none", color: "inherit", borderRadius: "9px 0 0 9px" }}>
+        <Stack direction="row" alignItems="center" gap={0.65} width="100%"><Typography fontSize={13} fontWeight={700}>{busy ? "Бросок…" : "Бросить"}</Typography><Icon sx={{ fontSize: 15 }} /><Typography noWrap fontSize={11}>{targetLabels[target]}</Typography></Stack>
+        <Typography noWrap fontSize={11} sx={{ maxWidth: "100%" }}>{notation || "Выбери кубики"}</Typography>
+      </Button>
+      <IconButton ref={toggle} aria-label="Видимость броска" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(value => !value)} color="inherit" size="small" sx={{ width: 35, borderRadius: "0 9px 9px 0", borderLeft: "1px solid rgba(0,0,0,.2)" }}><ArrowDropDownIcon sx={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 140ms" }} /></IconButton>
+    </Box>
+    {open && <Box component="div" role="menu" aria-label="Кто видит бросок" className="df-menu-in" sx={{ position: "absolute", right: 0, bottom: "calc(100% + 6px)", width: "min(226px, 100%)", p: 0.45, bgcolor: "background.paper", border: "1px solid", borderColor: "divider", boxShadow: 8, borderRadius: "9px", zIndex: 5 }}>
+      {(Object.keys(targetLabels) as RollTarget[]).map(value => { const OptionIcon = targetIcons[value]; return <Button key={value} role="menuitemradio" aria-checked={value === target} fullWidth color="inherit" onClick={() => { onTarget(value); setOpen(false); toggle.current?.focus(); }} sx={{ justifyContent: "flex-start", textTransform: "none", px: 0.8, py: 0.8, gap: 0.8, bgcolor: value === target ? "action.selected" : "transparent", borderRadius: "6px" }}><OptionIcon fontSize="small" /><Typography flex={1} textAlign="left" fontSize={13}>{targetLabels[value]}</Typography>{value === target && <CheckIcon color="primary" fontSize="small" />}</Button>; })}
+    </Box>}
+  </Box>;
 }

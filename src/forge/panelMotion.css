@@ -1,0 +1,71 @@
+.df-roll-panel button,
+.df-results button {
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, opacity 120ms ease, transform 110ms ease;
+  touch-action: manipulation;
+}
+
+.df-roll-panel button:active:not(:disabled),
+.df-results button:active:not(:disabled) {
+  transform: scale(.96);
+}
+
+.df-roll-panel button:focus-visible,
+.df-results button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.df-die-button img {
+  transition: transform 140ms cubic-bezier(.2,.8,.2,1), filter 140ms ease;
+  pointer-events: none;
+}
+
+.df-die-button:hover img {
+  transform: translateY(-1px) scale(1.09);
+  filter: brightness(1.13);
+}
+
+.df-die-button[aria-pressed="true"] img {
+  transform: scale(1.055);
+}
+
+.df-result-card {
+  transition: filter 120ms ease, box-shadow 120ms ease;
+}
+
+.df-result-card:hover {
+  filter: brightness(1.055);
+}
+
+.df-slide-in {
+  animation: df-slide-in 150ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.df-menu-in {
+  transform-origin: bottom right;
+  animation: df-menu-in 140ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+.df-feed-in {
+  animation: df-feed-in 155ms cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes df-slide-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes df-menu-in {
+  from { opacity: 0; transform: translateY(5px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes df-feed-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-roll-panel button, .df-results button, .df-die-button img { transition: none; }
+  .df-slide-in, .df-menu-in, .df-feed-in { animation: none; }
+}
