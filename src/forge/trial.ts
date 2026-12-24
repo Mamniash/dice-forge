@@ -11,8 +11,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   if (request.source !== "com.battle-system.forge") return perform(plan, request);
   const resolved = resolveAction(request.playerName, request.diceNotation);
   if (!resolved) return perform(plan, request);
-  const { key: action, name: actionName, damage: damageDice } = resolved;
-  if (resolved.check !== request.diceNotation) plan = parseNotation(resolved.check);
+  const { key: action, name: actionName } = resolved;
   if (!gm) return perform(plan, request);
   const targetId = await selectedTarget();
   if (!targetId) throw Error("Сначала выбери цель клавишей E");
@@ -29,7 +28,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const result = await perform(save ? parseNotation("1d20" + (value < 0 ? "" : "+") + value) : plan, request);
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;
-  const formula = outcome(action, natural, result.totalValue, value, damageDice);
+  const formula = outcome(action, natural, result.totalValue, value);
   const label = request.playerName + " · " + actionName;
   const status = save ? (formula ? "Провал" : "Успех") : !formula ? "Промах" : natural === 20 ? "Крит" : "Попадание";
   const entry: HistoryEntry = {

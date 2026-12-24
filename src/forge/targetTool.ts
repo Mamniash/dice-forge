@@ -1,6 +1,5 @@
-import OBR, { buildShape, Item, Player } from "@owlbear-rodeo/sdk";
+import OBR, { buildPath, Command, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
-import { forge } from "./trialRules";
 
 const tool = getPluginId("target");
 const mode = getPluginId("target-select");
@@ -11,6 +10,26 @@ export async function selectedTarget(): Promise<string | undefined> {
   const id = (await OBR.player.getMetadata())[tool];
   if (typeof id !== "string" || !id) return;
   return id;
+}
+
+function corners(width: number, height: number, index: number): PathCommand[] {
+  const size = Math.min(width, height);
+  const gap = size * (0.045 + 0.085 * index);
+  const arm = size * 0.15;
+  const commands: PathCommand[] = [];
+  for (const x of [-1, 1]) {
+    for (const y of [-1, 1]) {
+      const left = x * (width / 2 + gap);
+      const top = y * (height / 2 + gap);
+      // The tip is outside the token, with the two wings pointing away from it.
+      commands.push(
+        [Command.MOVE, left + x * arm, top - y * arm * 0.2],
+        [Command.LINE, left, top],
+        [Command.LINE, left - x * arm * 0.2, top + y * arm],
+      );
+    }
+  }
+  return commands;
 }
 
 function trackMarkers() {
@@ -43,17 +62,15 @@ function trackMarkers() {
     }
     if (remove.length) await OBR.scene.local.deleteItems(remove);
     if (!wanted.size) return;
-    const rings = await Promise.all([...wanted].map(async ([id, { token, color, index }]) => {
+    const markers = await Promise.all([...wanted].map(async ([id, { token, color, index }]) => {
       const bounds = await OBR.scene.items.getItemBounds([token.id]);
-      const size = Math.max(bounds.width, bounds.height);
-      const width = Math.max(2, size * 0.035);
-      const diameter = size + width * (2 + 3 * index);
-      return buildShape().shapeType("CIRCLE").width(diameter).height(diameter)
+      const size = Math.min(bounds.width, bounds.height);
+      return buildPath().commands(corners(bounds.width, bounds.height, index))
         .position(bounds.center).attachedTo(token.id).layer("POINTER").disableHit(true).locked(true)
-        .fillOpacity(0).strokeColor(color).strokeOpacity(1).strokeWidth(width)
+        .fillOpacity(0).strokeColor(color).strokeOpacity(1).strokeWidth(Math.max(2, size * 0.036))
         .metadata({ [marker]: id, color, index }).build();
     }));
-    await OBR.scene.local.addItems(rings);
+    await OBR.scene.local.addItems(markers);
   }
   let pending = false;
   function refresh() {
@@ -73,40 +90,55 @@ function trackMarkers() {
 
 export async function registerTargetTool() {
   trackMarkers();
-  let previous = await OBR.tool.getActiveTool();
-  if (previous === tool) previous = "rodeo.owlbear.tool/move";
   let hover: Item | undefined;
-  let lastToggle = 0;
-  let toggling = false;
-  OBR.tool.onToolChange(id => { if (id !== tool) previous = id; });
-  async function toggle(target?: Item) {
-    if (toggling || !target || target.layer !== "CHARACTER" || Date.now() - lastToggle < 120) return;
-    lastToggle = Date.now();
-    toggling = true;
-    try {
-      const selected = (await OBR.player.getMetadata())[tool];
-      await OBR.player.setMetadata({ [tool]: selected === target.id ? "" : target.id });
-    } finally { toggling = false; }
+  let hasPointer = false;
+  let armedUntil = 0;
+  let lastToggle = -Infinity;
+  let queue = Promise.resolve();
+
+  function toggle() {
+    const now = performance.now();
+    if (now - lastToggle < 100) return;
+    if (!hasPointer) {
+      armedUntil = now + 350;
+      return;
+    }
+    armedUntil = 0;
+    lastToggle = now;
+    const id = hover?.layer === "CHARACTER" ? hover.id : "";
+    queue = queue.then(async () => {
+      const current = await selectedTarget();
+      const next = id === current ? "" : id;
+      if (next !== (current ?? "")) await OBR.player.setMetadata({ [tool]: next });
+    }).catch(console.warn);
   }
+
   await OBR.tool.createMode({
-    id: mode, icons,
-    onToolMove: (_, event) => { hover = event.target; },
-    onDeactivate: () => { hover = undefined; },
-    onKeyDown: (_, event) => {
-      if (event.repeat) return;
-      if (event.key === "Escape") void OBR.tool.activateTool(previous);
-      if (event.code === "KeyE") void toggle(hover);
+    id: mode,
+    icons: [{ ...icons[0], filter: { activeTools: [tool] } }],
+    onToolMove: (_, event) => {
+      hover = event.target;
+      hasPointer = true;
+      if (performance.now() < armedUntil) toggle();
+      armedUntil = 0;
     },
-    onToolClick: async (_, { target }) => {
-      await toggle(target);
-      await OBR.tool.activateTool(previous);
+    onDeactivate: () => {
+      hover = undefined;
+      hasPointer = false;
+      armedUntil = 0;
+    },
+    onKeyDown: (_, event) => {
+      if (!event.repeat && event.code === "KeyE" && !event.altKey && !event.ctrlKey && !event.metaKey) toggle();
     },
   });
   await OBR.tool.create({
     id: tool, defaultMode: mode, icons, shortcut: "E",
     onClick: context => {
-      if (context.activeTool !== tool || !hover) return true;
-      void toggle(hover);
+      if (context.activeTool !== tool) {
+        armedUntil = performance.now() + 350;
+        return true;
+      }
+      toggle();
       return false;
     },
   });

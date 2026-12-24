@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defense, forge, health, outcome, resolveAction, splitAttack, trialAction } from "../src/forge/trialRules";
+import { defense, forge, health, outcome, resolveAction, trialAction } from "../src/forge/trialRules";
 import { parseNotation, evaluateNotation } from "../src/forge/notation";
 
 test("Only marked formulas trigger the trial, with the correct kept d20", () => {
@@ -45,21 +45,11 @@ test("Distinct weapon and cantrip marks retain bonuses and double only dice on a
   }
 });
 
-test("Separate hit and damage before rolling, even when Forge removes parentheses", () => {
-  for (const raw of ["1d20+7+(1d8+4)", "1d20+7+1d8+4", "2d20kh1+7+(1d8+4)"]) {
-    const { check, damage } = splitAttack(raw)!;
-    assert.ok(parseNotation(check).physical.every(die => die.type === "D20"));
-    assert.equal(outcome("hammer", 1, 8, 8, damage), undefined);
-    assert.equal(outcome("hammer", 20, 27, 16, damage), "2d8+4");
-  }
-  assert.equal(outcome("spray", 1, 3, 2, splitAttack("1d20+(2d12)")!.damage), "2d12");
-  assert.equal(splitAttack("1d20+7"), undefined);
-});
-
-test("Embedded damage works without a configured weapon and preserves ordinary rolls", () => {
-  const action = resolveAction("Другой герой", "1d20+6+(2d6+3)")!;
-  assert.equal(action.check, "1d20+6");
-  assert.equal(outcome(action.key, 20, 26, 17, action.damage), "4d6+3");
+test("Only the chosen actor and neutral marks enable automation", () => {
+  assert.equal(resolveAction("Ашёт", "1d20+7+0")?.key, "hammer");
+  assert.equal(resolveAction("Ашёт", "1d20+7-0")?.key, "club");
+  assert.equal(resolveAction("Гон", "1d20+0+0")?.key, "spray");
+  assert.equal(resolveAction("Гон", "1d20+7+0"), undefined);
+  assert.equal(resolveAction("Ашёт", "1d20+7+(1d8+4)"), undefined);
   assert.equal(resolveAction("Ашёт", "1d20+7"), undefined);
-  assert.equal(resolveAction("Гон", "1d20+(2d12)")?.key, "spray");
 });
