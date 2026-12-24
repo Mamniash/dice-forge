@@ -1,9 +1,9 @@
-import OBR, { buildPath, Command, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
+import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
 
 const tool = getPluginId("target");
 const mode = getPluginId("target-select");
-const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
+const action = getPluginId("toggle-target");
 const marker = getPluginId("target-ring");
 
 export async function selectedTarget(): Promise<string | undefined> {
@@ -14,18 +14,23 @@ export async function selectedTarget(): Promise<string | undefined> {
 
 function corners(width: number, height: number, index: number): PathCommand[] {
   const size = Math.min(width, height);
-  const gap = size * (0.045 + 0.085 * index);
-  const arm = size * 0.15;
+  const gap = size * (0.012 + 0.115 * index);
+  const length = size * 0.09;
+  const halfBase = size * 0.033;
   const commands: PathCommand[] = [];
   for (const x of [-1, 1]) {
     for (const y of [-1, 1]) {
-      const left = x * (width / 2 + gap);
-      const top = y * (height / 2 + gap);
-      // The tip is outside the token, with the two wings pointing away from it.
+      const dx = x * Math.SQRT1_2;
+      const dy = y * Math.SQRT1_2;
+      const tipX = dx * (width / 2 + gap);
+      const tipY = dy * (height / 2 + gap);
+      const baseX = tipX + dx * length;
+      const baseY = tipY + dy * length;
       commands.push(
-        [Command.MOVE, left + x * arm, top - y * arm * 0.2],
-        [Command.LINE, left, top],
-        [Command.LINE, left - x * arm * 0.2, top + y * arm],
+        [Command.MOVE, tipX, tipY],
+        [Command.LINE, baseX - dy * halfBase, baseY + dx * halfBase],
+        [Command.LINE, baseX + dy * halfBase, baseY - dx * halfBase],
+        [Command.CLOSE],
       );
     }
   }
@@ -62,12 +67,22 @@ function trackMarkers() {
     }
     if (remove.length) await OBR.scene.local.deleteItems(remove);
     if (!wanted.size) return;
+    const dpi = await OBR.scene.grid.getDpi();
     const markers = await Promise.all([...wanted].map(async ([id, { token, color, index }]) => {
       const bounds = await OBR.scene.items.getItemBounds([token.id]);
-      const size = Math.min(bounds.width, bounds.height);
-      return buildPath().commands(corners(bounds.width, bounds.height, index))
-        .position(bounds.center).attachedTo(token.id).layer("POINTER").disableHit(true).locked(true)
-        .fillOpacity(0).strokeColor(color).strokeOpacity(1).strokeWidth(Math.max(2, size * 0.036))
+      // Image bounds can include the nameplate. Use the artwork size for the marker.
+      const image = isImage(token) && token.grid.dpi > 0 ? token : undefined;
+      const scale = image ? dpi / image.grid.dpi : 1;
+      const width = image ? image.image.width * scale * Math.abs(image.scale.x) : bounds.width;
+      const height = image ? image.image.height * scale * Math.abs(image.scale.y) : bounds.height;
+      const center = image ? {
+        x: image.position.x + (image.image.width / 2 - image.grid.offset.x) * scale * image.scale.x,
+        y: image.position.y + (image.image.height / 2 - image.grid.offset.y) * scale * image.scale.y,
+      } : bounds.center;
+      return buildPath().commands(corners(width, height, index))
+        .position(center).attachedTo(token.id).layer("POINTER").disableHit(true).locked(true)
+        .fillColor(color).fillOpacity(1).strokeColor("#10131e").strokeOpacity(0.85)
+        .strokeWidth(Math.max(0.8, Math.min(width, height) * 0.009))
         .metadata({ [marker]: id, color, index }).build();
     }));
     await OBR.scene.local.addItems(markers);
@@ -90,56 +105,47 @@ function trackMarkers() {
 
 export async function registerTargetTool() {
   trackMarkers();
-  let hover: Item | undefined;
-  let hasPointer = false;
-  let armedUntil = 0;
-  let lastToggle = -Infinity;
-  let queue = Promise.resolve();
+  let pending: { tool: string; mode?: string; timeout: ReturnType<typeof setTimeout> } | undefined;
 
-  function toggle() {
-    const now = performance.now();
-    if (now - lastToggle < 100) return;
-    if (!hasPointer) {
-      armedUntil = now + 350;
-      return;
-    }
-    armedUntil = 0;
-    lastToggle = now;
-    const id = hover?.layer === "CHARACTER" ? hover.id : "";
-    queue = queue.then(async () => {
-      const current = await selectedTarget();
-      const next = id === current ? "" : id;
-      if (next !== (current ?? "")) await OBR.player.setMetadata({ [tool]: next });
-    }).catch(console.warn);
+  async function finish(pointer?: { target?: Item }) {
+    const previous = pending;
+    if (!previous) return;
+    pending = undefined;
+    clearTimeout(previous.timeout);
+    const current = await OBR.tool.getActiveToolMode();
+    if (current !== mode) return;
+    if (previous.mode) await OBR.tool.activateMode(previous.tool, previous.mode);
+    else await OBR.tool.activateTool(previous.tool);
+    if (!pointer) return;
+    const id = pointer.target?.layer === "CHARACTER" ? pointer.target.id : "";
+    const selected = await selectedTarget();
+    const next = id === selected ? "" : id;
+    if (next !== (selected ?? "")) await OBR.player.setMetadata({ [tool]: next });
   }
 
   await OBR.tool.createMode({
-    id: mode,
-    icons: [{ ...icons[0], filter: { activeTools: [tool] } }],
-    onToolMove: (_, event) => {
-      hover = event.target;
-      hasPointer = true;
-      if (performance.now() < armedUntil) toggle();
-      armedUntil = 0;
-    },
+    id: mode, icons: [],
+    preventDrag: {},
+    onToolClick: () => true,
+    onToolMove: (_, event) => { void finish(event).catch(console.warn); },
     onDeactivate: () => {
-      hover = undefined;
-      hasPointer = false;
-      armedUntil = 0;
-    },
-    onKeyDown: (_, event) => {
-      if (!event.repeat && event.code === "KeyE" && !event.altKey && !event.ctrlKey && !event.metaKey) toggle();
+      if (pending) clearTimeout(pending.timeout);
+      pending = undefined;
     },
   });
-  await OBR.tool.create({
-    id: tool, defaultMode: mode, icons, shortcut: "E",
+  await OBR.tool.createAction({
+    id: action, shortcut: "E", icons: [],
     onClick: context => {
-      if (context.activeTool !== tool) {
-        armedUntil = performance.now() + 350;
-        return true;
-      }
-      toggle();
-      return false;
+      if (pending) return;
+      pending = {
+        tool: context.activeTool, mode: context.activeMode,
+        timeout: setTimeout(() => { void finish().catch(console.warn); }, 250),
+      };
+      void OBR.tool.activateMode(context.activeTool, mode).catch(error => {
+        if (pending) clearTimeout(pending.timeout);
+        pending = undefined;
+        console.warn(error);
+      });
     },
   });
 }
