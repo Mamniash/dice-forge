@@ -3,7 +3,6 @@ import { getPluginId } from "../plugin/getPluginId";
 
 const tool = getPluginId("target");
 const mode = getPluginId("target-select");
-const action = getPluginId("toggle-target");
 const marker = getPluginId("target-ring");
 
 export async function selectedTarget(): Promise<string | undefined> {
@@ -105,6 +104,21 @@ function trackMarkers() {
 
 export async function registerTargetTool() {
   trackMarkers();
+  if (!await OBR.scene.isReady()) {
+    await new Promise<void>(resolve => {
+      const stop = OBR.scene.onReadyChange(ready => {
+        if (ready) {
+          stop();
+          resolve();
+        }
+      });
+    });
+  }
+  const movement = await OBR.tool.getActiveTool();
+  let previousMode = await OBR.tool.getActiveToolMode();
+  OBR.tool.onToolModeChange(id => {
+    if (id !== mode) previousMode = id;
+  });
   let pending: { tool: string; mode?: string; timeout: ReturnType<typeof setTimeout> } | undefined;
 
   async function finish(pointer?: { target?: Item }) {
@@ -112,10 +126,11 @@ export async function registerTargetTool() {
     if (!previous) return;
     pending = undefined;
     clearTimeout(previous.timeout);
-    const current = await OBR.tool.getActiveToolMode();
-    if (current !== mode) return;
-    if (previous.mode) await OBR.tool.activateMode(previous.tool, previous.mode);
-    else await OBR.tool.activateTool(previous.tool);
+    if (previous.mode && previous.mode !== mode) {
+      await OBR.tool.activateMode(previous.tool, previous.mode);
+    } else {
+      await OBR.tool.activateTool(previous.tool);
+    }
     if (!pointer) return;
     const id = pointer.target?.layer === "CHARACTER" ? pointer.target.id : "";
     const selected = await selectedTarget();
@@ -123,29 +138,31 @@ export async function registerTargetTool() {
     if (next !== (selected ?? "")) await OBR.player.setMetadata({ [tool]: next });
   }
 
+  function arm(activeTool: string, activeMode?: string) {
+    if (pending) return;
+    pending = {
+      tool: activeTool, mode: activeMode,
+      timeout: setTimeout(() => { void finish().catch(console.warn); }, 850),
+    };
+  }
+
+  // A mode shortcut needs an icon in the current toolbar to be discoverable.
   await OBR.tool.createMode({
-    id: mode, icons: [],
+    id: mode, shortcut: "E",
+    icons: [{ icon: "/target.svg", label: "Выбрать цель", filter: { activeTools: [movement] } }],
     preventDrag: {},
-    onToolClick: () => true,
+    onClick: context => {
+      if (pending) return false;
+      arm(context.activeTool, context.activeMode);
+      return true;
+    },
+    onActivate: context => arm(context.activeTool, previousMode),
     onToolMove: (_, event) => { void finish(event).catch(console.warn); },
+    onToolDown: () => { void finish().catch(console.warn); },
+    onToolClick: () => true,
     onDeactivate: () => {
       if (pending) clearTimeout(pending.timeout);
       pending = undefined;
-    },
-  });
-  await OBR.tool.createAction({
-    id: action, shortcut: "E", icons: [],
-    onClick: context => {
-      if (pending) return;
-      pending = {
-        tool: context.activeTool, mode: context.activeMode,
-        timeout: setTimeout(() => { void finish().catch(console.warn); }, 250),
-      };
-      void OBR.tool.activateMode(context.activeTool, mode).catch(error => {
-        if (pending) clearTimeout(pending.timeout);
-        pending = undefined;
-        console.warn(error);
-      });
     },
   });
 }
