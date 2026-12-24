@@ -1,6 +1,4 @@
-import OBR from "@owlbear-rodeo/sdk";
-import { applyTrial } from "./trial";
-import { Button, Box, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, IconButton, Paper, Stack, Tooltip, Typography } from "@mui/material";
 import { alpha, lighten } from "@mui/material/styles";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
@@ -30,7 +28,6 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
 }) {
   const combat = entry.combat!;
   const [expanded, setExpanded] = useState(true);
-  const [applying, setApplying] = useState(false);
   const saves = combat.kind === "saves";
   const undo = combat.kind === "undo";
   const Icon = saves ? ShieldOutlinedIcon : undo ? UndoIcon : BoltOutlinedIcon;
@@ -46,7 +43,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
         color: `${accent}.main`, bgcolor: theme => alpha(theme.palette[accent].main, 0.13) }}><Icon fontSize="small" /></Box>
       <Stack flex={1} minWidth={0} gap={0.1}>
         <Stack direction="row" alignItems="center" gap={0.5}>
-          <Typography fontSize={15} fontWeight={750} noWrap={!entry.name.includes(" · ")}>{entry.name}</Typography>
+          <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
         <Typography color="text.secondary" fontSize={11}>{entry.notation} · {timestamp}</Typography>
@@ -65,13 +62,6 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
       <Typography fontSize={12} color="text.secondary">{undo ? "Отменённый урон" : "Суммарный урон"}</Typography>
       <Typography fontSize={11} color="text.secondary" sx={{ ml: "auto", whiteSpace: "nowrap" }}>Цели: {combat.rows.length}</Typography>
     </Stack>}
-    {entry.trial && <Button variant="contained" size="small" sx={{ mx: 1.15, mb: 1 }}
-      disabled={applying || entry.trial.applied} onClick={async () => {
-        setApplying(true);
-        try { await applyTrial(entry.id); }
-        catch (error) { void OBR.notification.show(String(error), "WARNING"); }
-        finally { setApplying(false); }
-      }}>{entry.trial.applied ? "Урон применён" : "Применить урон"}</Button>}
     <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
       <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
         <Box component="div" className="df-combat-table-scroll" sx={{ mx: 1.15, mb: 1.1, maxHeight: 300, overflowY: "auto", border: "1px solid", borderColor: "divider", borderRadius: "8px" }}>
@@ -91,9 +81,9 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
                 <td><Typography fontSize={17} fontWeight={800}>{row.total}</Typography></td>
                 <td><Box component="span" sx={{ display: "inline-flex", borderRadius: "6px", px: 0.65, py: 0.35,
                   fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", color: row.success ? "success.main" : "error.main",
-                  bgcolor: theme => alpha(theme.palette[row.success ? "success" : "error"].main, 0.14) }}>{entry.summary === "Промах" ? "Промах" : row.success ? "✓ Успех" : "× Провал"}</Box></td>
+                  bgcolor: theme => alpha(theme.palette[row.success ? "success" : "error"].main, 0.14) }}>{row.success ? "✓ Успех" : "× Провал"}</Box></td>
               </> : <>
-                <td><Typography fontSize={17} fontWeight={800} color={row.damage ? `${accent}.main` : "text.secondary"}>{entry.trial && !entry.trial.applied ? row.damage : row.damage === 0 ? "0" : `${undo ? "+" : "−"}${row.damage}`}</Typography></td>
+                <td><Typography fontSize={17} fontWeight={800} color={row.damage ? `${accent}.main` : "text.secondary"}>{row.damage === 0 ? "0" : `${undo ? "+" : "−"}${row.damage}`}</Typography></td>
               </>}
             </tr>)}</tbody>
           </Box>

@@ -15,6 +15,7 @@ import { HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history
 import { submitRoll } from "./submitRoll";
 import type { RollResponse } from "./bridge";
 import { useFrameSize } from "./useHostSize";
+import { confirmTrial } from "./trial";
 import { CombatResultCard } from "./CombatResultCard";
 import "./panelMotion.css";
 
@@ -94,6 +95,7 @@ function useHistoryView() {
   const [preference, setPreference] = useState(defaultPreference);
   const keys = useRef({ history: "", preference: "" });
   const [loaded, setLoaded] = useState(false);
+  const [gm, setGM] = useState(false);
 
   useEffect(() => {
     let disposed = false;
@@ -102,7 +104,8 @@ function useHistoryView() {
       setHistory(readHistory(keys.current.history));
       setPreference(readPreference(keys.current.preference));
     }
-    void OBR.player.getId().then(id => {
+    void Promise.all([OBR.player.getId(), OBR.player.getRole()]).then(([id, role]) => {
+      setGM(role === "GM");
       if (disposed) return;
       const key = historyKey(OBR.room.id, id);
       keys.current = { history: key, preference: `${key}/panel` };
@@ -124,7 +127,7 @@ function useHistoryView() {
     setPreference(updated);
   }, []);
 
-  return { history, preference, updatePreference, loaded };
+  return { history, preference, updatePreference, loaded, gm, refresh: () => setHistory(readHistory(keys.current.history)) };
 }
 
 export function HistoryDock() {
@@ -133,7 +136,7 @@ export function HistoryDock() {
   const { expanded } = preference;
   const entries = history.filter(entry => isRecent(entry, preference));
   const newest = history[0]?.timestamp ?? 0;
-  useHistoryPopover(loaded, expanded, entries.some(entry => Boolean(entry.combat)));
+  useHistoryPopover(loaded, expanded, entries.some(entry => Boolean(entry.combat || entry.actionTarget)));
 
   useEffect(() => {
     if (loaded && preference.autoOpen && entries.length && !expanded) {
@@ -284,7 +287,7 @@ export function ResultsPanel() {
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет записей"}</Typography>
           </Paper>}
-          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} busy={busy} /> :
+          {[...entries].reverse().map(entry => entry.actionTarget ? <ActionCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} /> : entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} busy={busy} /> :
             <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId} onReroll={reroll} onReplay={replay} busy={busy} />)}
         </Stack>
       </SimpleBar>
@@ -358,3 +361,34 @@ const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll,
     </Stack>
   </Paper>;
 });
+
+function ActionCard({ entry, gm, refresh }: { entry: HistoryEntry; gm: boolean; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const pending = entry.trial && !entry.trial.applied;
+  async function resolve(apply: boolean) {
+    setBusy(true);
+    try {
+      await confirmTrial(entry.id, apply);
+      refresh();
+    } catch (error) {
+      setError(String(error));
+    } finally { setBusy(false); }
+  }
+  return <Paper elevation={3} sx={{ width: "100%", borderRadius: "10px", p: 1, backgroundImage: "none" }}>
+    <Stack direction="row" alignItems="center" gap={0.75}>
+      <Typography fontSize={13} fontWeight={650} flex={1} noWrap title={entry.actionTarget}>{entry.actionTarget}</Typography>
+      {entry.trial ? <Typography fontSize={15} fontWeight={750} color="error.main">{entry.total} урона</Typography>
+        : <Typography fontSize={13} color="text.secondary">{entry.summary}</Typography>}
+      {pending && gm && <>
+        <Button size="small" variant="contained" disabled={busy} onClick={() => resolve(true)}
+          sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Применить</Button>
+        <Button size="small" disabled={busy} onClick={() => resolve(false)}
+          sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Отмена</Button>
+      </>}
+      {entry.trial?.applied && <Typography fontSize={12} color="success.main">Применено</Typography>}
+    </Stack>
+    {entry.trial && entry.notation && <Typography fontSize={11} color="text.secondary">{entry.notation}</Typography>}
+    {error && <Typography fontSize={12} color="error.main">{error}</Typography>}
+  </Paper>;
+}

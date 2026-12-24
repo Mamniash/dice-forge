@@ -26,6 +26,7 @@ export interface HistoryEntry {
   color?: string;
   replay?: ReplayData;
   trial?: { targetId: string; hp: number; temp: number; applied?: boolean };
+  actionTarget?: string;
   combat?: { kind: CombatEvent["kind"]; rows: CombatRow[] };
 }
 

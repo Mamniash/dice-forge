@@ -123,7 +123,7 @@ export function ExternalRolls() {
         criticals: criticalDice(result, current.plan.physical, current.faces) };
       lastVisual.current = visual;
       setLocal(visual);
-      publishEntry(withReplay(entry, visual));
+      if (current.request.source !== getPluginId("action-damage")) publishEntry(withReplay(entry, visual));
       if (current.request.rollTarget === "everyone") {
         // A failed visual update must not discard a valid mechanical result.
         await OBR.broadcast.sendMessage(VISUAL, visual, { destination: "ALL" }).catch(error => console.warn("Dice Forge visual", error));
@@ -235,8 +235,8 @@ export function ExternalRolls() {
         }, 5000));
       });
       unregister = registerBridge({ transport, identity,
-        perform: (plan, request) => role === "GM" && request.playerId === id
-          ? runTrial(plan, request, perform, publishEntry) : perform(plan, request),
+        perform: (plan, request) => request.playerId === id
+          ? runTrial(plan, request, perform, publishEntry, role === "GM") : perform(plan, request),
         deliverToGm: async (request, response, gms) => {
         const relay = await privateRelay;
         await relay.send({ source: request.source, response, visual: lastVisual.current?.id === response.rollId ? lastVisual.current : undefined }, gms);
