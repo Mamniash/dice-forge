@@ -152,45 +152,50 @@ export async function registerTargetTool() {
   }
   const toggle = await trackMarkers();
   const movement = await OBR.tool.getActiveTool();
-  const defaultMode = await OBR.tool.getActiveToolMode();
-  let hover: Item | undefined;
-  let activating = false;
-
-  await OBR.tool.createMode({
-    id: mode,
-    icons: [],
-    // Keep Owlbear's normal movement, selection and drag behaviour.
-    preventDrag: {},
-    onToolClick: () => true,
-    onToolMove: (_, event) => { hover = event.target; },
-    onToolDown: (_, event) => { hover = event.target; },
-    onToolUp: (_, event) => { hover = event.target; },
-    onDeactivate: () => { hover = undefined; },
-    onKeyDown: (_, event) => {
-      if (event.code !== "KeyE" || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-      toggle(hover);
-    },
+  let previousMode = await OBR.tool.getActiveToolMode();
+  OBR.tool.onToolModeChange(id => {
+    if (id !== mode) previousMode = id;
   });
+  let pending: { tool: string; mode?: string; timeout: ReturnType<typeof setTimeout> } | undefined;
 
-  // Attach once to Move, then only reattach when returning to its default mode.
-  // Never switch tools on E or replace another extension's active mode.
-  async function attach() {
-    if (activating) return;
-    activating = true;
-    try {
-      const [active, activeMode] = await Promise.all([OBR.tool.getActiveTool(), OBR.tool.getActiveToolMode()]);
-      if (active === movement && activeMode === defaultMode && await OBR.scene.isReady()) {
-        await OBR.tool.activateMode(movement, mode);
-      }
-    } finally { activating = false; }
+  async function finish(pointer?: { target?: Item }) {
+    const previous = pending;
+    if (!previous) return;
+    pending = undefined;
+    clearTimeout(previous.timeout);
+    if (pointer) toggle(pointer.target);
+    if (previous.mode && previous.mode !== mode) {
+      await OBR.tool.activateMode(previous.tool, previous.mode);
+    } else {
+      await OBR.tool.activateTool(previous.tool);
+    }
   }
 
-  const reconnect = () => { void attach().catch(console.warn); };
-  OBR.tool.onToolChange(id => { if (id === movement) reconnect(); });
-  OBR.tool.onToolModeChange(id => { if (id === defaultMode) reconnect(); });
-  OBR.scene.onReadyChange(ready => {
-    hover = undefined;
-    if (ready) reconnect();
+  function arm(activeTool: string, activeMode?: string) {
+    if (pending) return;
+    pending = {
+      tool: activeTool, mode: activeMode,
+      timeout: setTimeout(() => { void finish().catch(console.warn); }, 350),
+    };
+  }
+
+  // A mode shortcut needs an icon in the current toolbar to be discoverable.
+  await OBR.tool.createMode({
+    id: mode, shortcut: "E",
+    icons: [{ icon: "/target.svg", label: "Выбрать цель", filter: { activeTools: [movement] } }],
+    preventDrag: {},
+    onClick: context => {
+      if (pending) return false;
+      arm(context.activeTool, context.activeMode);
+      return true;
+    },
+    onActivate: context => arm(context.activeTool, previousMode),
+    onToolMove: (_, event) => { void finish(event).catch(console.warn); },
+    onToolDown: () => { void finish().catch(console.warn); },
+    onToolClick: () => true,
+    onDeactivate: () => {
+      if (pending) clearTimeout(pending.timeout);
+      pending = undefined;
+    },
   });
-  await attach();
 }
