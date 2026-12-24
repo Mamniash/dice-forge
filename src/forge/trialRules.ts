@@ -1,9 +1,21 @@
 export const forge = "com.battle-system.forge/";
 
-export function trialAction(notation: string) {
+export const actions = {
+  hammer: { actor: "Ашёт", name: "Боевой молот", mark: "+7+0", dice: 1, sides: 8, bonus: 4 },
+  club: { actor: "Ашёт", name: "Дубинка", mark: "+7-0", dice: 1, sides: 4, bonus: 4 },
+  firebolt: { actor: "Гон", name: "Огненный снаряд", mark: "+9+0", dice: 2, sides: 10, bonus: 0 },
+  grasp: { actor: "Гон", name: "Шокирующее прикосновение", mark: "+9-0", dice: 2, sides: 8, bonus: 0 },
+  crossbow: { actor: "Гон", name: "Арбалет", mark: "+5+0", dice: 1, sides: 8, bonus: 2 },
+  dagger: { actor: "Гон", name: "Кинжал", mark: "+5-0", dice: 1, sides: 4, bonus: 2 },
+  spray: { actor: "Гон", name: "Ядовитые брызги", mark: "+0+0", dice: 2, sides: 12, bonus: 0 },
+};
+type Action = keyof typeof actions;
+
+export function trialAction(notation: string): Action | undefined {
   const formula = notation.replace(/\s/g, "").toLowerCase();
-  if (/^(1d20|2d20k[hl]1)\+7\+0$/.test(formula)) return "hammer";
   if (formula === "1d20+0+0") return "spray";
+  const mark = /^(?:1d20|2d20k[hl]1)([+-]\d+[+-]0)$/.exec(formula)?.[1];
+  return (Object.keys(actions) as Action[]).find(key => key !== "spray" && actions[key].mark === mark);
 }
 
 export function stat(value: unknown): number | undefined {
@@ -13,17 +25,17 @@ export function stat(value: unknown): number | undefined {
   if (Number.isSafeInteger(number)) return number;
 }
 
-export function defense(action: "hammer" | "spray", metadata: Record<string, unknown>) {
-  if (action === "hammer") return stat(metadata[forge + "Z007"]);
+export function defense(action: Action, metadata: Record<string, unknown>) {
+  if (action !== "spray") return stat(metadata[forge + "Z007"]);
   const score = stat(metadata[forge + "Z019"]);
   return stat(metadata[forge + "Z025"]) ?? (score === undefined ? undefined : Math.floor((score - 10) / 2));
 }
 
-export function outcome(action: "hammer" | "spray", natural: number, total: number, defenseValue: number) {
+export function outcome(action: Action, natural: number, total: number, defenseValue: number) {
   if (action === "spray") return total >= 17 ? undefined : "2d12";
-  if (natural === 1) return;
-  if (natural === 20) return "2d8+4";
-  if (total >= defenseValue) return "1d8+4";
+  if (natural === 1 || (natural !== 20 && total < defenseValue)) return;
+  const { dice, sides, bonus } = actions[action];
+  return (natural === 20 ? dice * 2 : dice) + "d" + sides + (bonus ? "+" + bonus : "");
 }
 
 export function health(hp: number, temp: number, amount: number) {

@@ -27,3 +27,20 @@ test("AC, natural rolls and poison saves", () => {
   assert.deepEqual(health(10, 4, 7), { hp: 7, temp: 0 });
   assert.deepEqual(health(10, 4, 3), { hp: 10, temp: 1 });
 });
+
+test("Distinct weapon and cantrip marks retain bonuses and double only dice on a critical", () => {
+  for (const [mark, action, damage, critical] of [
+    ["+7-0", "club", "1d4+4", "2d4+4"],
+    ["+9+0", "firebolt", "2d10", "4d10"],
+    ["+9-0", "grasp", "2d8", "4d8"],
+    ["+5+0", "crossbow", "1d8+2", "2d8+2"],
+    ["+5-0", "dagger", "1d4+2", "2d4+2"],
+  ] as const) {
+    for (const dice of ["1d20", "2d20kl1", "2d20kh1"]) {
+      assert.equal(trialAction(dice + mark), action);
+      parseNotation(dice + mark);
+    }
+    assert.equal(outcome(action, 12, 17, 17), damage);
+    assert.equal(outcome(action, 20, 25, 30), critical);
+  }
+});

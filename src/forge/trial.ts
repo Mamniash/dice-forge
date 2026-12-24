@@ -3,15 +3,15 @@ import { RollRequest } from "./bridge";
 import { HistoryEntry, historyKey, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { takeTarget } from "./targetTool";
-import { defense, forge, health, outcome, stat, trialAction } from "./trialRules";
+import { actions, defense, forge, health, outcome, stat, trialAction } from "./trialRules";
 
 type Perform = (plan: RollPlan, request: RollRequest) => Promise<RollResult>;
 
 export async function runTrial(plan: RollPlan, request: RollRequest, perform: Perform, publish: (entry: HistoryEntry) => void) {
   const action = trialAction(request.diceNotation);
   if (!action || request.source !== "com.battle-system.forge") return perform(plan, request);
-  const actor = action === "hammer" ? "Ашёт" : "Гон";
-  if (request.playerName !== "Тест · " + actor) return perform(plan, request);
+  const { actor, name: actionName } = actions[action];
+  if (request.playerName !== actor) return perform(plan, request);
   const targetId = takeTarget();
   if (!targetId) {
     void OBR.notification.show("Сначала выбери цель клавишей E", "WARNING");
@@ -31,7 +31,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;
   const formula = outcome(action, natural, result.totalValue, value);
-  const label = save ? "Гон · Ядовитые брызги" : "Ашёт · Боевой молот";
+  const label = actor + " · " + actionName;
   const check = save ? "ТЕЛ " + result.totalValue + " / Сл 17" : "Атака " + result.totalValue + " / КД " + value;
   const status = save ? (formula ? "Провал" : "Успех") : !formula ? "Промах" : natural === 20 ? "Крит" : "Попадание";
   const entry: HistoryEntry = {
@@ -49,7 +49,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     });
     publish({
       ...entry, timestamp: Date.now(), total: damage.totalValue,
-      notation: entry.notation + " · " + formula,
+      notation: entry.notation + " · " + formula + (action === "grasp" ? " · Без реакций до начала следующего хода цели" : ""),
       combat: { kind: "damage", rows: [{ name, damage: damage.totalValue }] },
       trial: { targetId, hp, temp },
     });

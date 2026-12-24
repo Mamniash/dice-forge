@@ -46,7 +46,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
         color: `${accent}.main`, bgcolor: theme => alpha(theme.palette[accent].main, 0.13) }}><Icon fontSize="small" /></Box>
       <Stack flex={1} minWidth={0} gap={0.1}>
         <Stack direction="row" alignItems="center" gap={0.5}>
-          <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
+          <Typography fontSize={15} fontWeight={750} noWrap={!entry.name.includes(" · ")}>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
         <Typography color="text.secondary" fontSize={11}>{entry.notation} · {timestamp}</Typography>
@@ -91,7 +91,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
                 <td><Typography fontSize={17} fontWeight={800}>{row.total}</Typography></td>
                 <td><Box component="span" sx={{ display: "inline-flex", borderRadius: "6px", px: 0.65, py: 0.35,
                   fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", color: row.success ? "success.main" : "error.main",
-                  bgcolor: theme => alpha(theme.palette[row.success ? "success" : "error"].main, 0.14) }}>{entry.name === "Ашёт · Боевой молот" ? "Промах" : row.success ? "✓ Успех" : "× Провал"}</Box></td>
+                  bgcolor: theme => alpha(theme.palette[row.success ? "success" : "error"].main, 0.14) }}>{entry.summary === "Промах" ? "Промах" : row.success ? "✓ Успех" : "× Провал"}</Box></td>
               </> : <>
                 <td><Typography fontSize={17} fontWeight={800} color={row.damage ? `${accent}.main` : "text.secondary"}>{entry.trial && !entry.trial.applied ? row.damage : row.damage === 0 ? "0" : `${undo ? "+" : "−"}${row.damage}`}</Typography></td>
               </>}
