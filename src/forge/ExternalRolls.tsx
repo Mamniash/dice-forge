@@ -16,6 +16,7 @@ import { criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedSty
 import { HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
 
 import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry } from "./combatHistory";
+import { runTrial } from "./trial";
 import { ArenaShadows } from "./ArenaShadows";
 import "./criticalEffects.css";
 
@@ -233,7 +234,10 @@ export function ExternalRolls() {
           remoteReplayTimers.current.delete(visual.id);
         }, 5000));
       });
-      unregister = registerBridge({ transport, identity, perform, deliverToGm: async (request, response, gms) => {
+      unregister = registerBridge({ transport, identity,
+        perform: (plan, request) => role === "GM" && request.playerId === id
+          ? runTrial(plan, request, perform, publishEntry) : perform(plan, request),
+        deliverToGm: async (request, response, gms) => {
         const relay = await privateRelay;
         await relay.send({ source: request.source, response, visual: lastVisual.current?.id === response.rollId ? lastVisual.current : undefined }, gms);
       }, onError: error => console.error("Dice Forge bridge", error) });

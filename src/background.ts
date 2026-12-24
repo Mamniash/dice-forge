@@ -1,7 +1,9 @@
+import { registerTargetTool } from "./forge/targetTool";
 import OBR from "@owlbear-rodeo/sdk";
 import { getPluginId } from "./plugin/getPluginId";
 
 OBR.onReady(async () => {
+  if (await OBR.player.getRole() === "GM") void registerTargetTool().catch(console.error);
   OBR.modal.open({
     id: getPluginId("overlay"),
     url: "/popover.html",
