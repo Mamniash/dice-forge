@@ -10,8 +10,23 @@ export const actions = {
   spray: { actor: "Гон", name: "Ядовитые брызги", mark: "+0+0", dice: 2, sides: 12, bonus: 0 },
 };
 type Action = keyof typeof actions;
+
+// Forge sends the actor and notation, but omits the action name. Codes are
+// scoped to a card, so two characters can both use A01.
+const testMarks: Partial<Record<Action, string[]>> = {
+  hammer: ["{молот}+7", "{a01}+7", "+7+1-1"],
+  club: ["+7+2-2"],
+  firebolt: ["{огненный-снаряд}+9", "{a01}+9"],
+  grasp: ["{a02}+9"],
+  spray: ["{тел-17}", "{s01}", "+1-1"],
+};
+
 export function resolveAction(actor: string, notation: string) {
-  const key = trialAction(notation);
+  const formula = notation.replace(/\s/g, "").toLowerCase();
+  const suffix = /^(?:1d20|2d20k[hl]1)(.+)$/.exec(formula)?.[1];
+  const key = trialAction(formula) ?? (Object.keys(actions) as Action[]).find(action =>
+    actions[action].actor === actor && suffix && testMarks[action]?.includes(suffix)
+  );
   if (!key || actions[key].actor !== actor) return;
   return { key, name: actions[key].name };
 }

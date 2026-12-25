@@ -53,3 +53,28 @@ test("Only the chosen actor and neutral marks enable automation", () => {
   assert.equal(resolveAction("Ашёт", "1d20+7+(1d8+4)"), undefined);
   assert.equal(resolveAction("Ашёт", "1d20+7"), undefined);
 });
+
+test("Forge test formulas select the right action for each actor and keep the first roll to d20", () => {
+  for (const [actor, notation, expected, total] of [
+    ["Ашёт", "1d20{Молот}+7", "hammer", 17],
+    ["Ашёт", "1d20{A01}+7", "hammer", 17],
+    ["Ашёт", "2d20kh1{A01}+7", "hammer", 17],
+    ["Ашёт", "1d20+7+1-1", "hammer", 17],
+    ["Ашёт", "1d20+7+2-2", "club", 17],
+    ["Гон", "1d20{Огненный-снаряд}+9", "firebolt", 19],
+    ["Гон", "1d20{A01}+9", "firebolt", 19],
+    ["Гон", "1d20{A02}+9", "grasp", 19],
+    ["Гон", "1d20{ТЕЛ-17}", "spray", 10],
+    ["Гон", "1d20{S01}", "spray", 10],
+    ["Гон", "1d20+1-1", "spray", 10],
+  ] as const) {
+    assert.equal(resolveAction(actor, notation)?.key, expected);
+    const plan = parseNotation(notation);
+    assert.ok(plan.physical.every(die => die.type === "D20"));
+    const faces = Object.fromEntries(plan.physical.map(die => [die.id, 10]));
+    assert.equal(evaluateNotation(plan, "test", faces).totalValue, total);
+  }
+  assert.equal(resolveAction("Ашёт", "1d20{A01}+9"), undefined);
+  assert.equal(resolveAction("Гон", "1d20+9"), undefined);
+  assert.equal(resolveAction("Гон", "1d20{S02}"), undefined);
+});
