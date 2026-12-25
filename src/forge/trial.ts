@@ -5,7 +5,9 @@ import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
 import { defense, forge, health, outcome, actionRule, stat } from "./trialRules";
 
-type Perform = (plan: RollPlan, request: RollRequest) => Promise<RollResult>;
+export type RollStage = "check" | { checkId: string };
+type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
+const CHECK_PAUSE = 900;
 
 export async function runTrial(plan: RollPlan, request: RollRequest, perform: Perform, publish: (entry: HistoryEntry) => void, gm: boolean) {
   if (request.source !== "com.battle-system.forge") return perform(plan, request);
@@ -31,7 +33,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const name = String(m[forge + "name"]);
   const save = Boolean(action.save);
   const saveDice = /^2d20k[hl]1/i.exec(request.diceNotation.trim())?.[0] ?? "1d20";
-  const result = await perform(save ? parseNotation(saveDice + (value < 0 ? "" : "+") + value) : plan, request);
+  const result = await perform(save ? parseNotation(saveDice + (value < 0 ? "" : "+") + value) : plan, request, "check");
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;
   const formula = outcome(action, natural, result.totalValue, value);
@@ -47,9 +49,10 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     return result;
   }
   try {
+    await new Promise(resolve => setTimeout(resolve, CHECK_PAUSE));
     const damage = await perform(parseNotation(formula), {
-      ...request, source: "com.mamniash.dice-forge/action-damage", rollId: crypto.randomUUID(), diceNotation: formula, rollTarget: "self", playerName: label,
-    });
+      ...request, source: "com.mamniash.dice-forge/action-damage", rollId: crypto.randomUUID(), diceNotation: formula, playerName: label,
+    }, { checkId: result.rollId });
     publish({
       ...entry, timestamp: Date.now(), total: damage.totalValue,
       notation: action.reminder ?? "",

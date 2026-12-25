@@ -12,11 +12,11 @@ import environment from "../environment.hdr";
 import { registerBridge, RollRequest, Transport } from "./bridge";
 import { evaluateNotation, RollPlan, RollResult } from "./notation";
 import { createPrivateRelay } from "./privateRelay";
-import { criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
+import { attachCheck, criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
 import { HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
 
 import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry } from "./combatHistory";
-import { runTrial } from "./trial";
+import { runTrial, type RollStage } from "./trial";
 import { ArenaShadows } from "./ArenaShadows";
 import "./criticalEffects.css";
 
@@ -46,8 +46,13 @@ function DiceOverlay({ wire, onFinish }: { wire: VisualMessage; onFinish?: (id: 
   const data = useMemo(() => decodeVisual(wire), [wire]);
   return <Box component="div" data-testid="dice-overlay" sx={{
     position: "absolute", inset: 0, pointerEvents: "none", background: "transparent",
-    animation: wire.total === undefined ? "none" : "dice-fade 2.6s linear forwards",
-    "@keyframes dice-fade": { "0%, 74%": { opacity: 1 }, "100%": { opacity: 0 } },
+    containerType: "size",
+    ...(wire.check || wire.previous ? {
+      width: "50%", left: wire.check ? 0 : "50%",
+      "@media (max-aspect-ratio: 1/1)": {
+        width: "100%", height: "50%", left: 0, top: wire.check ? 0 : "50%",
+      },
+    } : {}),
   }}>
     <Canvas frameloop="demand" gl={{ alpha: true, antialias: true }} dpr={[1, 1.5]}>
       <Suspense fallback={null}>
@@ -119,7 +124,7 @@ export function ExternalRolls() {
       const result = evaluateNotation(current.plan, current.request.rollId, current.faces);
       const entry = { ...entryFromResult(result, current.wire.name, current.request.rollTarget), color: playerColor.current };
       const visual: VisualMessage = { ...current.wire, transforms: encodeTransforms(current.plan.physical, current.transforms),
-        total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: entry,
+        total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: current.request.source === getPluginId("action-damage") ? undefined : entry,
         criticals: criticalDice(result, current.plan.physical, current.faces) };
       lastVisual.current = visual;
       setLocal(visual);
@@ -143,7 +148,7 @@ export function ExternalRolls() {
     if (Object.keys(current.faces).length === current.plan.physical.length) void finish();
   }, [finish]);
 
-  const perform = useCallback((plan: RollPlan, request: RollRequest): Promise<RollResult> => {
+  const perform = useCallback((plan: RollPlan, request: RollRequest, stage?: RollStage): Promise<RollResult> => {
     if (pending.current) return Promise.reject(new Error("Предыдущий бросок ещё не завершён"));
     const thrower = new DiceThrower();
     const throws = Object.fromEntries(plan.physical.map((d, i) => {
@@ -151,8 +156,10 @@ export function ExternalRolls() {
       const position = { x: initial.position.x * 2.2 - 1.1, y: initial.position.y, z: initial.position.z * 1.15 };
       return [d.id, { ...initial, position, linearVelocity: randomLinearVelocity(position, 2.4) }];
     }));
-    const wire: VisualMessage = { id: request.rollId, name: request.rollAs || request.playerName || "Dice Forge", style: selectedStyle(), dice: plan.physical,
+    let wire: VisualMessage = { id: request.rollId, name: request.rollAs || request.playerName || "Dice Forge", style: selectedStyle(), dice: plan.physical,
       throws: encodeThrows(plan.physical, throws), private: request.rollTarget !== "everyone" };
+    if (stage === "check") wire.check = true;
+    else if (stage) wire = attachCheck(wire, stage.checkId, lastVisual.current);
     return new Promise((resolve, reject) => {
       pending.current = { wire, request, plan, faces: {}, transforms: {}, resolve, reject, timer: setTimeout(() => fail(new Error("3D-бросок не завершился вовремя")), ROLL_TIMEOUT) };
       setLocal(wire);
@@ -182,8 +189,9 @@ export function ExternalRolls() {
       };
       const privateRelay = createPrivateRelay(identity, payload => {
         const response = payload.response;
-        const entry = { ...entryFromResult(response.result, response.rollAs || response.playerName, response.rollTarget), color: payload.visual?.history?.color };
-        publishEntry(withReplay(entry, payload.visual));
+        const check = payload.visual?.previous ?? payload.visual;
+        const entry = { ...entryFromResult(response.result, response.rollAs || response.playerName, response.rollTarget), color: check?.history?.color };
+        publishEntry(withReplay(entry, check));
         if (!payload.visual) return;
         try {
           const message = payload.visual;
@@ -239,7 +247,9 @@ export function ExternalRolls() {
           ? runTrial(plan, request, perform, publishEntry, role === "GM") : perform(plan, request),
         deliverToGm: async (request, response, gms) => {
         const relay = await privateRelay;
-        await relay.send({ source: request.source, response, visual: lastVisual.current?.id === response.rollId ? lastVisual.current : undefined }, gms);
+        const visual = lastVisual.current;
+        const matches = visual?.id === response.rollId || visual?.previous?.id === response.rollId;
+        await relay.send({ source: request.source, response, visual: matches ? visual : undefined }, gms);
       }, onError: error => console.error("Dice Forge bridge", error) });
     })().catch(error => console.error("Dice Forge initialization", error));
     return () => {
@@ -251,6 +261,13 @@ export function ExternalRolls() {
   }, [perform, fail, publishEntry]);
 
   return <Box component="div" sx={{ position: "fixed", inset: 0, pointerEvents: "none", background: "transparent", overflow: "hidden" }}>
-    {active && active.dice.length > 0 && <DiceOverlay key={active.id} wire={active} onFinish={isLocal ? handleFace : undefined} />}
+    {active && active.dice.length > 0 && <Box component="div" sx={{
+      position: "absolute", inset: 0,
+      animation: active.total === undefined ? "none" : "dice-fade " + SHOW_TIME + "ms linear forwards",
+      "@keyframes dice-fade": { "0%, 80%": { opacity: 1 }, "100%": { opacity: 0 } },
+    }}>
+      {active.previous && <DiceOverlay key={active.previous.id} wire={active.previous} />}
+      <DiceOverlay key={active.id} wire={active} onFinish={isLocal ? handleFace : undefined} />
+    </Box>}
   </Box>;
 }

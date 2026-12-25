@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseNotation, evaluateNotation } from "../src/forge/notation";
-import { criticalDice } from "../src/forge/visual";
+import { attachCheck, criticalDice, decodeVisual, encodeThrows, encodeTransforms, type VisualMessage } from "../src/forge/visual";
 
 function roll(notation: string, values: number[]) {
   const plan = parseNotation(notation);
@@ -65,4 +65,26 @@ test("critical effects follow kept natural d20 faces, including separate batch r
     { id: plan.physical[1].id, value: 20 },
     { id: plan.physical[2].id, value: 1 },
   ]);
+});
+
+test("Damage carries only the matching settled check with the same visibility", () => {
+  const position = { x: 0.3, y: 0.1, z: -0.5 };
+  const rotation = { x: 0, y: 0, z: 0, w: 1 };
+  const velocity = { x: 0, y: 0, z: 0 };
+  const dice = parseNotation("1d20").physical;
+  const id = dice[0].id;
+  const check: VisualMessage = {
+    id: "attack", name: "Ашёт", style: "IRON", dice, check: true, private: false,
+    throws: encodeThrows(dice, { [id]: { position, rotation, linearVelocity: velocity, angularVelocity: velocity } }),
+    transforms: encodeTransforms(dice, { [id]: { position, rotation } }), total: 17,
+  };
+  const damage = { ...check, id: "damage", check: undefined, transforms: undefined, total: undefined };
+  const paired = attachCheck(damage, "attack", check);
+  assert.equal(paired.previous, check);
+  assert.equal(decodeVisual(paired).transforms, undefined);
+  assert.equal(decodeVisual(paired.previous!).transforms?.[id].position.z, -0.5);
+  assert.equal(attachCheck(damage, "other", check).previous, undefined);
+  assert.equal(attachCheck(damage, "attack", { ...check, private: true }).previous, undefined);
+  assert.equal(attachCheck(damage, "attack", { ...check, transforms: undefined }).previous, undefined);
+  assert.throws(() => decodeVisual({ ...paired, private: true }));
 });

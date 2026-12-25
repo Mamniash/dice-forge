@@ -68,6 +68,15 @@ export interface VisualMessage {
   private?: boolean;
   history?: HistoryEntry;
   criticals?: CriticalDie[];
+  check?: true;
+  previous?: VisualMessage;
+}
+
+export function attachCheck(wire: VisualMessage, checkId: string, previous?: VisualMessage): VisualMessage {
+  if (!previous?.check || previous.id !== checkId || !previous.transforms || previous.private !== wire.private) {
+    return wire;
+  }
+  return { ...wire, previous };
 }
 
 export function encodeThrows(dice: PhysicalDie[], throws: Record<string, DiceThrow>): string {
@@ -86,6 +95,14 @@ export function decodeVisual(message: VisualMessage): { roll: DiceRoll; throws: 
     !Array.isArray(message.dice) || message.dice.length > 100 || !styles.includes(message.style) ||
     message.dice.some(d => typeof d.id !== "string" || !types.includes(d.type)) ||
     new Set(message.dice.map(d => d.id)).size !== message.dice.length) throw new Error("Invalid visual dice message");
+  if (message.previous) {
+    const check = message.previous;
+    if (!check.check || check.previous || !check.transforms || check.private !== message.private ||
+        check.dice?.length > 2 || !check.dice?.every(die => die.type === "D20")) {
+      throw new Error("Invalid previous roll");
+    }
+    decodeVisual(check);
+  }
   const input = unpack(message.throws, message.dice.length * 13);
   const transforms = message.transforms !== undefined ? unpack(message.transforms, message.dice.length * 7) : undefined;
   const throws: Record<string, DiceThrow> = {};
