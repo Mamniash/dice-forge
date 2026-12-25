@@ -151,51 +151,32 @@ export async function registerTargetTool() {
     });
   }
   const toggle = await trackMarkers();
-  const movement = await OBR.tool.getActiveTool();
-  let previousMode = await OBR.tool.getActiveToolMode();
-  OBR.tool.onToolModeChange(id => {
-    if (id !== mode) previousMode = id;
-  });
-  let pending: { tool: string; mode?: string; timeout: ReturnType<typeof setTimeout> } | undefined;
+  const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
+  let hover: Item | undefined;
 
-  async function finish(pointer?: { target?: Item }) {
-    const previous = pending;
-    if (!previous) return;
-    pending = undefined;
-    clearTimeout(previous.timeout);
-    if (pointer) toggle(pointer.target);
-    if (previous.mode && previous.mode !== mode) {
-      await OBR.tool.activateMode(previous.tool, previous.mode);
-    } else {
-      await OBR.tool.activateTool(previous.tool);
-    }
-  }
-
-  function arm(activeTool: string, activeMode?: string) {
-    if (pending) return;
-    pending = {
-      tool: activeTool, mode: activeMode,
-      timeout: setTimeout(() => { void finish().catch(console.warn); }, 350),
-    };
-  }
-
-  // A mode shortcut needs an icon in the current toolbar to be discoverable.
   await OBR.tool.createMode({
-    id: mode, shortcut: "E",
-    icons: [{ icon: "/target.svg", label: "Выбрать цель", filter: { activeTools: [movement] } }],
+    id: mode,
+    icons: [{ ...icons[0], filter: { activeTools: [tool] } }],
     preventDrag: {},
-    onClick: context => {
-      if (pending) return false;
-      arm(context.activeTool, context.activeMode);
-      return true;
-    },
-    onActivate: context => arm(context.activeTool, previousMode),
-    onToolMove: (_, event) => { void finish(event).catch(console.warn); },
-    onToolDown: () => { void finish().catch(console.warn); },
     onToolClick: () => true,
-    onDeactivate: () => {
-      if (pending) clearTimeout(pending.timeout);
-      pending = undefined;
+    onToolMove: (_, event) => { hover = event.target; },
+    onToolDown: (_, event) => { hover = event.target; },
+    onToolUp: (_, event) => { hover = event.target; },
+    onDeactivate: () => { hover = undefined; },
+  });
+  OBR.scene.onReadyChange(() => { hover = undefined; });
+
+  await OBR.tool.create({
+    id: tool,
+    icons,
+    defaultMode: mode,
+    shortcut: "E",
+    onClick: context => {
+      if (context.activeTool !== tool) return true;
+      // The toolbar shortcut also fires while the tool is already active.
+      // Handle it here only, so a key event cannot toggle the same target twice.
+      toggle(hover);
+      return false;
     },
   });
 }
