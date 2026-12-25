@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HistoryEntry, isHistoryEntry, mergeHistory } from "../src/forge/history";
+import { HistoryEntry, isHistoryEntry, isPublicAction, mergeHistory, publicAction } from "../src/forge/history";
 
 const entry = (id: string, timestamp: number): HistoryEntry => ({ id, name: "Player", notation: "2d20kh1+5", total: 17,
   summary: "2d20kh1+5 [(2), 12] = 17", target: "everyone", timestamp });
@@ -50,4 +50,31 @@ test("combat records retain dice and modifiers and discard hit changes", () => {
   const damage = combatHistoryEntry({ id: "damage", kind: "damage", target: "self", timestamp: 3,
     rows: [{ name: "Hero", damage: 8, health: { hpBefore: 30, hpAfter: 25, tempBefore: 3, tempAfter: 0 } }] });
   assert.deepEqual(damage?.combat?.rows[0], { name: "Hero", damage: 8 });
+});
+
+test("An attack keeps its dice, then adds damage and a decision without leaking target health", () => {
+  const check: HistoryEntry = {
+    ...entry("attack", 12), actionTarget: "Гоблин",
+    groups: [{ type: "d20", values: [[2, false], [12, true]], total: 12 }],
+    action: { status: "Попадание" },
+  };
+  const damage: HistoryEntry = {
+    ...check, action: { status: "Попадание", damage: { total: 9, groups: [{ type: "d8", values: [[5, true]], total: 5 }] } },
+    trial: { hp: 40, temp: 3, targetId: "unit" },
+  };
+  const open = publicAction(damage);
+  assert.ok(isPublicAction(open));
+  assert.equal(open.trial, undefined);
+  assert.equal(isPublicAction(damage), false);
+  assert.equal(isPublicAction({ ...open, target: "self" }), false);
+  const updated = mergeHistory(mergeHistory([], check), damage);
+  assert.equal(updated.length, 1);
+  assert.equal(updated[0].total, 17);
+  assert.equal(updated[0].action?.damage?.total, 9);
+  assert.deepEqual(mergeHistory(updated, check), updated);
+  for (const decision of ["applied", "cancelled"] as const) {
+    const final = publicAction({ ...damage, action: { ...damage.action!, decision } });
+    assert.deepEqual(mergeHistory([final], open), [final]);
+    assert.deepEqual(final.groups, check.groups);
+  }
 });

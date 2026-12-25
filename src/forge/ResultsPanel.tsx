@@ -5,13 +5,12 @@ import SimpleBar from "simplebar-react";
 import "simplebar-react/dist/simplebar.min.css";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getPluginId } from "../plugin/getPluginId";
-import { HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history";
+import { HistoryGroup, HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history";
 import { submitRoll } from "./submitRoll";
 import type { RollResponse } from "./bridge";
 import { useFrameSize } from "./useHostSize";
@@ -20,36 +19,34 @@ import { CombatResultCard } from "./CombatResultCard";
 import "./panelMotion.css";
 
 export const HISTORY_POPOVER_ID = getPluginId("results");
-export const FEED_WIDTH = 348;
+export const FEED_WIDTH = 414;
 export const DOCK_WIDTH = 112;
 export const DOCK_FRAME_WIDTH = 160;
 export const DOCK_HEIGHT = 48;
 // The result list has 2 px of bottom padding; this leaves a matching gap above and below the dock.
 const FEED_OFFSET = 42;
-const FEED_HEIGHT = 264;
-const COMBAT_FEED_WIDTH = 424;
-const COMBAT_FEED_HEIGHT = 448;
+const FEED_HEIGHT = 400;
 const HISTORY_PAGE_SIZE = 24;
 const SOURCE = getPluginId("result-reroll");
 const HISTORY_TRANSITION_MS = 180;
 
 /** A collapsed feed must have no host iframe: a transparent popover can intercept room input. */
-function useHistoryPopover(loaded: boolean, expanded: boolean, combat: boolean) {
-  const desired = useRef({ expanded: false, combat: false });
+function useHistoryPopover(loaded: boolean, expanded: boolean) {
+  const desired = useRef(false);
   const opened = useRef<{ width: number; height: number } | null>();
   const operations = useRef(Promise.resolve());
   useEffect(() => {
     if (!loaded) return;
-    desired.current = { expanded, combat };
-    const current = () => desired.current.expanded === expanded && desired.current.combat === combat;
+    desired.current = expanded;
+    const current = () => desired.current === expanded;
     function sync() {
       operations.current = operations.current.catch(console.warn).then(async () => {
         if (!current()) return;
         if (expanded) {
           const viewport = await OBR.viewport.getHeight().catch(() => 0);
           if (!current()) return;
-          const limit = combat ? COMBAT_FEED_HEIGHT : FEED_HEIGHT;
-          const width = combat ? COMBAT_FEED_WIDTH : FEED_WIDTH;
+          const limit = FEED_HEIGHT;
+          const width = FEED_WIDTH;
           const height = (Number.isFinite(viewport) && viewport > 0 ? Math.min(limit, Math.max(120, viewport - 90)) : limit) + FEED_OFFSET;
           if (!opened.current) {
             await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width, height,
@@ -71,7 +68,7 @@ function useHistoryPopover(loaded: boolean, expanded: boolean, combat: boolean) 
       const timer = window.setTimeout(sync, HISTORY_TRANSITION_MS);
       return () => window.clearTimeout(timer);
     }
-  }, [loaded, expanded, combat]);
+  }, [loaded, expanded]);
 }
 
 type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; autoOpen: boolean };
@@ -136,7 +133,7 @@ export function HistoryDock() {
   const { expanded } = preference;
   const entries = history.filter(entry => isRecent(entry, preference));
   const newest = history[0]?.timestamp ?? 0;
-  useHistoryPopover(loaded, expanded, entries.some(entry => Boolean(entry.combat || entry.actionTarget)));
+  useHistoryPopover(loaded, expanded);
 
   useEffect(() => {
     if (loaded && preference.autoOpen && entries.length && !expanded) {
@@ -201,11 +198,11 @@ export function ResultsPanel() {
   const entries = allEntries.slice(0, historyLimit);
   const beforePrepend = useRef<{ height: number; top: number }>();
   const newestId = entries[0]?.id;
-  const newestCombat = entries[0]?.combat?.kind;
+  const newestCombat = entries[0]?.combat?.kind ?? entries[0]?.action?.damage?.total;
   const frame = useFrameSize();
   const feedHeight = Math.max(0, frame.height - FEED_OFFSET);
   const displayed = loaded && expanded;
-  const ready = displayed && frame.width >= FEED_WIDTH - 8 && feedHeight > 0;
+  const ready = displayed && frame.width >= 240 && feedHeight > 0;
   const lastId = useRef<string>();
   const initialized = useRef(false);
   const [arriving, setArriving] = useState<string>();
@@ -287,8 +284,8 @@ export function ResultsPanel() {
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет записей"}</Typography>
           </Paper>}
-          {[...entries].reverse().map(entry => entry.actionTarget ? <ActionCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} /> : entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} busy={busy} /> :
-            <ResultCard key={entry.id} entry={entry} newest={entry.id === newestId} arriving={entry.id === arriving && entry.id === newestId} onReroll={reroll} onReplay={replay} busy={busy} />)}
+          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} busy={busy} /> :
+            <ResultCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} arriving={entry.id === arriving && entry.id === newestId} onReroll={reroll} onReplay={replay} busy={busy} />)}
         </Stack>
       </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
@@ -299,96 +296,105 @@ export function ResultsPanel() {
   </Box>;
 }
 
-const ResultCard = memo(function ResultCard({ entry, newest, arriving, onReroll, onReplay, busy }: { entry: HistoryEntry; newest: boolean; arriving: boolean; onReroll: (entry: HistoryEntry) => void; onReplay: (entry: HistoryEntry) => void; busy: boolean }) {
-  const [override, setOverride] = useState<boolean | undefined>();
-  const expanded = override ?? newest;
-  const featured = newest || expanded;
+function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total: number; notation?: string }) {
+  if (!groups?.length) return null;
+  const extra = total - groups.reduce((sum, group) => sum + (group.negative ? -group.total : group.total), 0);
+  return <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.45}>
+    {groups.map((group, index) => <Box key={index} component="span" sx={{ display: "contents" }}>
+      {group.negative && <Typography fontSize={13}>−</Typography>}
+      {group.values.map(([value, kept], position) => <Box component="span" key={position}
+        title={group.type} sx={{ minWidth: 24, height: 24, px: 0.45,
+          display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "5px",
+          fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", bgcolor: "action.selected",
+          opacity: kept ? 1 : 0.45, textDecoration: kept ? "none" : "line-through",
+          color: kept && group.type === "d20" && value === 20 ? "success.main" :
+            kept && group.type === "d20" && value === 1 ? "error.main" : "text.primary" }}>{value}</Box>)}
+    </Box>)}
+    {extra !== 0 && !/[*/]/.test(notation ?? "") && <Typography component="span" fontSize={14} fontWeight={650}>
+      {extra > 0 ? "+ " : "− "}{Math.abs(extra)}
+    </Typography>}
+  </Stack>;
+}
+
+const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onReroll, onReplay, busy }: {
+  entry: HistoryEntry; gm: boolean; refresh: () => void; arriving: boolean;
+  onReroll: (entry: HistoryEntry) => void; onReplay: (entry: HistoryEntry) => void; busy: boolean;
+}) {
+  const [applying, setApplying] = useState(false);
+  const [error, setError] = useState("");
   const color = entry.color && /^#[0-9a-f]{3,8}$/i.test(entry.color) ? entry.color : "primary.main";
   const scope = { everyone: "", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" }[entry.target];
   const timestamp = new Date(entry.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const singleGroup = entry.groups?.length === 1 && !/[*/(),]/.test(entry.notation) && !entry.notation.trim().startsWith("-");
-  const extra = singleGroup ? entry.total - entry.groups![0].total : 0;
-  const toggle = () => setOverride(!expanded);
-
-  return <Paper elevation={featured ? 4 : 2}
-    className={`df-result-card ${featured ? "df-card-featured" : "df-card-compact"} ${arriving ? "df-card-arriving" : ""}`}
-    data-testid="result-card" data-current={newest} sx={{ borderRadius: "10px", border: "1px solid", borderColor: "divider", borderLeft: "4px solid", borderLeftColor: color,
-      bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, featured ? 0.075 : 0.05) : theme.palette.background.paper, backgroundImage: "none", overflow: "hidden", flexShrink: 0 }}>
-    <Stack direction="row" alignItems="stretch" sx={{ height: "100%", px: featured ? 1.1 : 0.8, py: featured ? 0.75 : 0.45, gap: 0.7 }}>
-      <Stack flex={1} minWidth={0} justifyContent="center" gap={0.35}>
-        <Stack direction="row" alignItems="center" gap={0.5} sx={{ minWidth: 0 }}>
-          {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только для тебя" sx={{ fontSize: 12, color: "text.secondary" }} />}
-          <Typography fontSize={featured ? 12 : 10} color={color} fontWeight={700} noWrap>{entry.name}</Typography>
-          {scope && <Typography fontSize={10} color="text.secondary" noWrap>{scope}</Typography>}
-          <Typography color="text.secondary" fontSize={10} noWrap sx={{ ml: "auto" }}>{timestamp}</Typography>
-        </Stack>
-        <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
-          <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
-            <Box component="div" sx={{ maxHeight: 42, overflowY: "auto", pt: 0.35, pb: 0.2 }}>
-              {entry.groups?.length ? <Stack spacing={0.35}>
-                {entry.groups.map((group, index) => <Stack key={index} direction="row" spacing={0.35} alignItems="center" flexWrap="wrap" useFlexGap>
-                  {group.label && <Typography color="text.secondary" fontSize={11}>{group.label}</Typography>}
-                  {group.values.map(([value, kept], position) => <Box component="span" key={position} sx={{ minWidth: 22, height: 22, px: 0.35,
-                    display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "5px", fontSize: 13, fontWeight: 700,
-                    bgcolor: "action.selected", opacity: kept ? 1 : 0.45, textDecoration: kept ? "none" : "line-through",
-                    color: kept && group.type === "d20" && value === 20 ? "success.main" : kept && group.type === "d20" && value === 1 ? "error.main" : "text.primary" }}>{value}</Box>)}
-                  {singleGroup && extra !== 0 && <Typography component="span" fontSize={13} fontWeight={650}>{extra > 0 ? `+ ${extra}` : `− ${Math.abs(extra)}`}</Typography>}
-                </Stack>)}
-              </Stack> : <Typography variant="caption" sx={{ overflowWrap: "anywhere" }}>{entry.summary}</Typography>}
-              {entry.groups?.length && !singleGroup ? <Typography display="block" variant="caption" sx={{ overflowWrap: "anywhere", mt: 0.5, fontSize: 11, color: "text.secondary", whiteSpace: "pre-wrap" }}>{entry.summary.replace(/ \| /g, "\n")}</Typography> : null}
-            </Box>
-          </Box>
-        </Box>
-        <Typography color={featured && expanded ? "text.secondary" : "text.primary"} fontSize={featured && expanded ? 11 : 12}
-          fontWeight={featured && expanded ? 400 : 650} noWrap title={entry.notation}>{entry.notation}</Typography>
-      </Stack>
-      <Box component="div" className="df-card-result" sx={{ flexShrink: 0, width: featured ? 89 : 82, borderLeft: featured ? "1px solid" : "none", borderColor: "divider" }}>
-        <Typography className="df-card-total" fontWeight={800} color="primary.main" sx={{ fontVariantNumeric: "tabular-nums" }}>{entry.total}</Typography>
-        <Stack direction="row" className="df-card-actions" spacing={0}>
-          <Tooltip title="Повторить бросок" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
-            <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}><RefreshIcon sx={{ fontSize: 16 }} /></IconButton>
-          </span></Tooltip>
-          {featured && <Tooltip title="Воспроизвести анимацию" enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener><span>
-            <IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy || !entry.replay} onClick={() => onReplay(entry)}><PlayCircleOutlineIcon sx={{ fontSize: 16 }} /></IconButton>
-          </span></Tooltip>}
-          <Tooltip title={expanded ? "Свернуть карточку" : "Развернуть карточку"} enterDelay={400} leaveDelay={0} disableInteractive disableFocusListener>
-            <IconButton size="small" aria-label={expanded ? "Свернуть карточку" : "Развернуть карточку"} aria-expanded={expanded} onClick={toggle}>
-              <ExpandMoreIcon sx={{ fontSize: 17, transform: expanded ? "rotate(180deg)" : "none", transition: "transform 160ms ease" }} />
-            </IconButton>
-          </Tooltip>
-        </Stack>
-      </Box>
-    </Stack>
-  </Paper>;
-});
-
-function ActionCard({ entry, gm, refresh }: { entry: HistoryEntry; gm: boolean; refresh: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const pending = entry.trial && !entry.trial.applied;
+  const action = entry.action;
+  const damage = action?.damage;
+  const pending = gm && entry.trial && !entry.trial.applied && !action?.decision;
+  const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
+  const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
   async function resolve(apply: boolean) {
-    setBusy(true);
+    setApplying(true);
+    setError("");
     try {
       await confirmTrial(entry.id, apply);
       refresh();
     } catch (error) {
       setError(String(error));
-    } finally { setBusy(false); }
+    } finally { setApplying(false); }
   }
-  return <Paper elevation={3} sx={{ width: "100%", borderRadius: "10px", p: 1, backgroundImage: "none" }}>
-    <Stack direction="row" alignItems="center" gap={0.75}>
-      <Typography fontSize={13} fontWeight={650} flex={1} noWrap title={entry.actionTarget}>{entry.actionTarget}</Typography>
-      {entry.trial ? <Typography fontSize={15} fontWeight={750} color="error.main">{entry.total} урона</Typography>
-        : <Typography fontSize={13} color="text.secondary">{entry.summary}</Typography>}
-      {pending && gm && <>
-        <Button size="small" variant="contained" disabled={busy} onClick={() => resolve(true)}
-          sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Применить</Button>
-        <Button size="small" disabled={busy} onClick={() => resolve(false)}
-          sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Отмена</Button>
-      </>}
-      {entry.trial?.applied && <Typography fontSize={12} color="success.main">Применено</Typography>}
+
+  return <Paper elevation={4} data-testid="result-card"
+    className={`df-result-card ${arriving ? "df-card-arriving" : ""}`}
+    sx={{ width: "100%", flexShrink: 0, borderRadius: "10px", border: "1px solid", borderColor: "divider",
+      borderLeft: "4px solid", borderLeftColor: color, backgroundImage: "none",
+      bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.075) : theme.palette.background.paper }}>
+    <Stack direction="row" alignItems="center" gap={1} sx={{ px: 1.15, py: 0.85 }}>
+      <Stack flex={1} minWidth={0} gap={0.5}>
+        <Stack direction="row" alignItems="center" gap={0.55}>
+          {scope && <LockOutlinedIcon titleAccess={scope} sx={{ fontSize: 13, color: "text.secondary" }} />}
+          <Typography fontSize={13} fontWeight={750} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>
+            <Box component="span" sx={{ color }}>{entry.name}</Box>
+            {entry.actionTarget && <> → {entry.actionTarget}</>}
+          </Typography>
+          <Typography color="text.secondary" fontSize={10} noWrap sx={{ ml: "auto" }}>{timestamp}</Typography>
+        </Stack>
+        <Stack direction="row" alignItems="center" gap={0.6} flexWrap="wrap" useFlexGap>
+          {status && <Typography fontSize={12} fontWeight={700}
+            color={["Промах", "Провал", "Ошибка броска урона"].includes(status) ? "error.main" : "success.main"}>{status}</Typography>}
+          <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
+          {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
+        </Stack>
+        {damage && <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.6} alignItems="center">
+          <Typography fontSize={12} fontWeight={650} color="text.secondary">Урон</Typography>
+          <RollDice groups={damage.groups} total={damage.total} />
+        </Stack>}
+        {pending && <Stack direction="row" gap={0.6}>
+          <Button size="small" variant="contained" disabled={applying} onClick={() => resolve(true)}
+            sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Применить {damage?.total ?? entry.total}</Button>
+          <Button size="small" disabled={applying} onClick={() => resolve(false)}
+            sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Отмена</Button>
+        </Stack>}
+        {decision && <Typography fontSize={12} color={decision === "applied" ? "success.main" : "text.secondary"}>
+          {decision === "applied" ? "Урон применён" : "Урон отменён"}
+        </Typography>}
+        {(action?.reminder || (!action && entry.trial && entry.notation)) && <Typography fontSize={11} color="text.secondary">
+          {action?.reminder ?? entry.notation}
+        </Typography>}
+        {error && <Typography fontSize={12} color="error.main">{error}</Typography>}
+      </Stack>
+      <Stack direction="row" alignItems="center" gap={0.25} sx={{ flexShrink: 0, borderLeft: "1px solid", borderColor: "divider", pl: 0.9 }}>
+        <Typography color="primary.main" fontWeight={800} sx={{ fontSize: 24, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
+          {damage?.total ?? entry.total}
+        </Typography>
+        {!entry.actionTarget && <Tooltip title="Повторить бросок"><span>
+          <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}>
+            <RefreshIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </span></Tooltip>}
+        <Tooltip title="Воспроизвести анимацию"><span>
+          <IconButton size="small" aria-label="Воспроизвести анимацию" disabled={busy || !entry.replay} onClick={() => onReplay(entry)}>
+            <PlayCircleOutlineIcon sx={{ fontSize: 18 }} />
+          </IconButton>
+        </span></Tooltip>
+      </Stack>
     </Stack>
-    {entry.trial && entry.notation && <Typography fontSize={11} color="text.secondary">{entry.notation}</Typography>}
-    {error && <Typography fontSize={12} color="error.main">{error}</Typography>}
   </Paper>;
-}
+});

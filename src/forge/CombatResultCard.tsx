@@ -13,13 +13,16 @@ import type { CombatRow } from "./combatHistory";
 function SaveDice({ row }: { row: CombatRow }) {
   if (!row.dice || row.modifier === undefined || row.total === undefined) return <Typography fontSize={12} color="text.secondary">—</Typography>;
   const keptIndex = row.dice.indexOf(row.total - row.modifier);
-  return <Stack direction="row" alignItems="center" gap={0.45} justifyContent="center" flexWrap="wrap" useFlexGap>
+  return <Stack direction="row" alignItems="center" gap={0.45} justifyContent="center" useFlexGap>
     {row.dice.map((die, index) => <Box component="span" key={index} sx={{
       minWidth: 22, height: 23, px: 0.4, display: "inline-flex", alignItems: "center", justifyContent: "center",
       borderRadius: "5px", bgcolor: "action.selected", fontSize: 13, fontWeight: 700,
       opacity: index === keptIndex ? 1 : 0.4, textDecoration: index === keptIndex ? "none" : "line-through",
     }}>{die}</Box>)}
-    {row.modifier !== 0 && <Typography fontSize={12} fontWeight={600} color="text.secondary">{row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`}</Typography>}
+    <Typography fontSize={12} fontWeight={600} color="text.secondary"
+      sx={{ width: 28, textAlign: "left", visibility: row.modifier ? "visible" : "hidden" }}>
+      {row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`}
+    </Typography>
   </Stack>;
 }
 
@@ -46,7 +49,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
           <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
-        <Typography color="text.secondary" fontSize={11}>{entry.notation} · {timestamp}</Typography>
+        <Typography color="text.secondary" fontSize={11}>{entry.notation && entry.notation + " · "}{timestamp}</Typography>
       </Stack>
       {entry.replay && <Tooltip title="Воспроизвести анимацию" enterDelay={350} disableInteractive>
         <span><IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy} onClick={() => onReplay(entry)}><PlayCircleOutlineIcon fontSize="small" /></IconButton></span>
@@ -57,11 +60,6 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
         </IconButton>
       </Tooltip>
     </Stack>
-    {!saves && <Stack direction="row" alignItems="center" gap={0.8} sx={{ mx: 1.15, mb: 0.9, px: 1, py: 0.65, borderRadius: "8px", bgcolor: "action.hover" }}>
-      <Typography color={`${accent}.main`} fontSize={23} fontWeight={800} lineHeight={1}>{entry.total}</Typography>
-      <Typography fontSize={12} color="text.secondary">{undo ? "Отменённый урон" : "Суммарный урон"}</Typography>
-      <Typography fontSize={11} color="text.secondary" sx={{ ml: "auto", whiteSpace: "nowrap" }}>Цели: {combat.rows.length}</Typography>
-    </Stack>}
     <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
       <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
         <Box component="div" className="df-combat-table-scroll" sx={{ mx: 1.15, mb: 1.1, maxHeight: 300, overflowY: "auto", border: "1px solid", borderColor: "divider", borderRadius: "8px" }}>
@@ -73,7 +71,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
             "& tbody tr:hover": { bgcolor: "action.hover" },
           }}>
             <colgroup>{saves ? <><col style={{ width: "34%" }} /><col style={{ width: "29%" }} /><col style={{ width: "15%" }} /><col style={{ width: "22%" }} /></> : <><col style={{ width: "70%" }} /><col style={{ width: "30%" }} /></>}</colgroup>
-            <thead><tr><th>Цель</th>{saves ? <><th>Кости</th><th>Итог</th><th>Результат</th></> : <><th>{undo ? "Отмена" : "Урон"}</th></>}</tr></thead>
+            <thead><tr><th>Цель</th>{saves ? <><th>Бросок</th><th>Итог</th><th>Результат</th></> : <><th>{undo ? "Отмена" : "Урон"}</th></>}</tr></thead>
             <tbody>{combat.rows.map((row, index) => <tr key={index}>
               <td><Typography fontSize={12.5} fontWeight={650} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>{row.name}</Typography></td>
               {saves ? <>

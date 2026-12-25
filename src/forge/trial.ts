@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { RollRequest } from "./bridge";
-import { HistoryEntry, historyKey, readHistory, recordHistory } from "./history";
+import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
 import { defense, forge, health, outcome, actionRule, stat } from "./trialRules";
@@ -8,6 +8,11 @@ import { defense, forge, health, outcome, actionRule, stat } from "./trialRules"
 export type RollStage = "check" | { checkId: string };
 type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
 const CHECK_PAUSE = 900;
+
+export function shareAction(entry: HistoryEntry) {
+  if (entry.target !== "everyone" || !entry.action) return;
+  void OBR.broadcast.sendMessage(ACTION_HISTORY, publicAction(entry), { destination: "REMOTE" }).catch(console.warn);
+}
 
 export async function runTrial(plan: RollPlan, request: RollRequest, perform: Perform, publish: (entry: HistoryEntry) => void, gm: boolean) {
   if (request.source !== "com.battle-system.forge") return perform(plan, request);
@@ -40,27 +45,25 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const label = request.playerName + " · " + action.name;
   const status = save ? (formula ? "Провал" : "Успех") : !formula ? "Промах" : natural === 20 ? "Крит" : "Попадание";
   const entry: HistoryEntry = {
-    id: request.rollId, name: label, notation: status, summary: status,
-    total: result.totalValue, target: "self", timestamp: Date.now(),
+    ...entryFromResult(result, request.playerName, request.rollTarget),
     actionTarget: name,
+    action: { status, reminder: formula ? action.reminder : undefined },
   };
-  if (!formula) {
-    publish(entry);
-    return result;
-  }
+  publish(entry);
+  if (!formula) return result;
   try {
     await new Promise(resolve => setTimeout(resolve, CHECK_PAUSE));
     const damage = await perform(parseNotation(formula), {
       ...request, source: "com.mamniash.dice-forge/action-damage", rollId: crypto.randomUUID(), diceNotation: formula, playerName: label,
     }, { checkId: result.rollId });
+    const rolled = entryFromResult(damage, label, request.rollTarget);
     publish({
-      ...entry, timestamp: Date.now(), total: damage.totalValue,
-      notation: action.reminder ?? "",
+      ...entry, action: { ...entry.action!, damage: { total: rolled.total, groups: rolled.groups } },
       trial: { targetId, hp, temp },
     });
   } catch (error) {
     console.error(error);
-    publish({ ...entry, summary: "Ошибка броска урона" });
+    publish({ ...entry, action: { status: "Ошибка броска урона" } });
   }
   return result;
 }
@@ -71,11 +74,17 @@ export async function confirmTrial(id: string, apply: boolean) {
   const trial = entry?.trial;
   if (!entry || !trial || trial.applied || await OBR.player.getRole() !== "GM") return;
   if (!apply) {
-    localStorage.setItem(key, JSON.stringify(readHistory(key).filter(item => item.id !== id)));
+    if (entry.action) {
+      const cancelled: HistoryEntry = { ...entry, trial: undefined, action: { ...entry.action, decision: "cancelled" } };
+      recordHistory(key, cancelled);
+      shareAction(cancelled);
+    } else {
+      localStorage.setItem(key, JSON.stringify(readHistory(key).filter(item => item.id !== id)));
+    }
     return;
   }
   if (Date.now() - entry.timestamp > 180000) throw Error("Время подтверждения истекло");
-  const amount = entry.total;
+  const amount = entry.action?.damage?.total ?? entry.total;
   if (!Number.isSafeInteger(amount) || !amount || amount < 0) return;
   const [target] = await OBR.scene.items.getItems([trial.targetId]);
   if (!target) throw Error("Цель больше не на этой сцене");
@@ -88,5 +97,9 @@ export async function confirmTrial(id: string, apply: boolean) {
     m[forge + "Z005"] = next.hp;
     m[forge + "Z042"] = next.temp;
   });
-  recordHistory(key, { ...entry, trial: { ...trial, applied: true } });
+  const applied: HistoryEntry = entry.action
+    ? { ...entry, trial: undefined, action: { ...entry.action, decision: "applied" } }
+    : { ...entry, trial: { ...trial, applied: true } };
+  recordHistory(key, applied);
+  shareAction(applied);
 }

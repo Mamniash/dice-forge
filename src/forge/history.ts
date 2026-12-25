@@ -4,12 +4,14 @@ import { getPluginId } from "../plugin/getPluginId";
 import type { RollResult } from "./notation";
 import type { VisualMessage } from "./visual";
 
+export const ACTION_HISTORY = getPluginId("action-history");
 export const REPLAY_CHANNEL = getPluginId("replay");
 export type ReplayData = Pick<VisualMessage, "style" | "dice" | "throws" | "transforms" | "criticals">;
 
 export interface HistoryGroup {
   type: string;
   label?: string;
+  negative?: boolean;
   values: [number, boolean][];
   total: number;
 }
@@ -27,12 +29,18 @@ export interface HistoryEntry {
   replay?: ReplayData;
   trial?: { targetId: string; hp: number; temp: number; applied?: boolean };
   actionTarget?: string;
+  action?: {
+    status: string;
+    damage?: Pick<HistoryEntry, "groups" | "total" | "replay">;
+    decision?: "applied" | "cancelled";
+    reminder?: string;
+  };
   combat?: { kind: CombatEvent["kind"]; rows: CombatRow[] };
 }
 
 export function entryFromResult(result: RollResult, name: string, target: RollTarget, timestamp = Date.now()): HistoryEntry {
   return { id: result.rollId, name, notation: result.diceNotation, total: result.totalValue, summary: result.rollSummary, target, timestamp,
-    groups: result.groups.map(group => ({ type: group.diceType, label: group.description,
+    groups: result.groups.map(group => ({ type: group.diceType, label: group.description, negative: group.isNegative,
       values: group.dice.map(die => [die.value, die.kept]), total: group.total })) };
 }
 
@@ -57,6 +65,8 @@ export function readHistory(key: string): HistoryEntry[] {
 
 export function mergeHistory(entries: HistoryEntry[], entry: HistoryEntry): HistoryEntry[] {
   const previous = entries.find(item => item.id === entry.id);
+  if (previous?.action && (!entry.action || previous.action.decision ||
+      (previous.action.damage && !entry.action.damage))) return entries;
   // The detailed save event replaces its raw roll, even if messages arrive out of order.
   if (previous?.combat && !entry.combat) entry = { ...previous, replay: previous.replay ?? entry.replay };
   else if (entry.combat && previous) entry = { ...entry, replay: entry.replay ?? previous.replay };
@@ -70,6 +80,20 @@ export function recordHistory(key: string, entry: HistoryEntry) {
   } catch (error) {
     console.warn("Dice Forge history", error);
   }
+}
+
+export function publicAction(entry: HistoryEntry): HistoryEntry {
+  const { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action } = entry;
+  return { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action, target: "everyone" };
+}
+
+export function isPublicAction(value: unknown): value is HistoryEntry {
+  if (!isHistoryEntry(value) || value.target !== "everyone" || value.trial ||
+      typeof value.actionTarget !== "string" || typeof value.action?.status !== "string") return false;
+  const { damage, decision } = value.action;
+  if (decision && !["applied", "cancelled"].includes(decision)) return false;
+  if (value.action.reminder !== undefined && typeof value.action.reminder !== "string") return false;
+  return !damage || isHistoryEntry({ ...value, groups: damage.groups, total: damage.total });
 }
 
 export function isHistoryEntry(entry: unknown): entry is HistoryEntry {

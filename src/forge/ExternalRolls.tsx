@@ -14,10 +14,10 @@ import { registerBridge, RollRequest, Transport } from "./bridge";
 import { evaluateNotation, RollPlan, RollResult } from "./notation";
 import { createPrivateRelay } from "./privateRelay";
 import { attachCheck, criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
-import { HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
+import { ACTION_HISTORY, isPublicAction, HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
 
 import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry } from "./combatHistory";
-import { runTrial, type RollStage } from "./trial";
+import { runTrial, shareAction, type RollStage } from "./trial";
 import { ArenaShadows } from "./ArenaShadows";
 import "./criticalEffects.css";
 
@@ -81,6 +81,12 @@ export function ExternalRolls() {
   const [remote, setRemote] = useState<VisualMessage | null>(null);
   const pending = useRef<PendingRoll | null>(null);
   const lastVisual = useRef<VisualMessage | undefined>();
+  const saveVisuals = useRef(new Map<string, VisualMessage>());
+  const rememberSave = useCallback((visual: VisualMessage) => {
+    const cache = saveVisuals.current;
+    cache.set(visual.id, visual);
+    if (cache.size > 20) cache.delete(cache.keys().next().value!);
+  }, []);
   const historyStorage = useRef("");
   const playerColor = useRef<string>();
   const remoteReplayTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -90,6 +96,18 @@ export function ExternalRolls() {
   const publishEntry = useCallback((entry: HistoryEntry) => {
     if (historyStorage.current) recordHistory(historyStorage.current, entry);
   }, []);
+
+  const publishAction = useCallback((entry: HistoryEntry) => {
+    const visual = lastVisual.current;
+    const check = visual?.previous ?? visual;
+    const record = withReplay({ ...entry, color: playerColor.current }, check?.id === entry.id ? check : undefined);
+    if (record.action?.damage && visual?.previous?.id === entry.id) {
+      const { style, dice, throws, transforms, criticals } = visual;
+      record.action = { ...record.action, damage: { ...record.action.damage, replay: { style, dice, throws, transforms, criticals } } };
+    }
+    publishEntry(record);
+    shareAction(record);
+  }, [publishEntry]);
 
   useEffect(() => {
     if (!local || local.total === undefined) return;
@@ -119,12 +137,15 @@ export function ExternalRolls() {
     try {
       const result = evaluateNotation(current.plan, current.request.rollId, current.faces);
       const entry = { ...entryFromResult(result, current.wire.name, current.request.rollTarget), color: playerColor.current };
+      const isSaveTable = current.request.source === "local.forge-combat" && result.groups.some(group => /^FC\d+$/.test(group.description ?? ""));
+      const separate = !current.wire.check && !isSaveTable && current.request.source !== getPluginId("action-damage");
       const visual: VisualMessage = { ...current.wire, transforms: encodeTransforms(current.plan.physical, current.transforms),
-        total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: current.request.source === getPluginId("action-damage") ? undefined : entry,
+        total: result.totalValue, summary: result.rollSummary.slice(0, 1000), history: separate ? entry : undefined,
         criticals: criticalDice(result, current.plan.physical, current.faces) };
       lastVisual.current = visual;
       setLocal(visual);
-      if (current.request.source !== getPluginId("action-damage")) publishEntry(withReplay(entry, visual));
+      if (isSaveTable) rememberSave(visual);
+      if (separate) publishEntry(withReplay(entry, visual));
       if (current.request.rollTarget === "everyone") {
         // A failed visual update must not discard a valid mechanical result.
         await OBR.broadcast.sendMessage(VISUAL, visual, { destination: "ALL" }).catch(error => console.warn("Dice Forge visual", error));
@@ -134,7 +155,7 @@ export function ExternalRolls() {
       setLocal(null);
       current.reject(error instanceof Error ? error : new Error(String(error)));
     }
-  }, [publishEntry]);
+  }, [publishEntry, rememberSave]);
 
   const handleFace = useCallback((id: string, value: number, transform: DiceTransform) => {
     const current = pending.current;
@@ -170,6 +191,7 @@ export function ExternalRolls() {
     let unregister: (() => void) | undefined;
     let offVisual: (() => void) | undefined;
     let offCombat: (() => void) | undefined;
+    let offAction: (() => void) | undefined;
     let offReplay: (() => void) | undefined;
     let closePrivate: (() => void) | undefined;
     void (async () => {
@@ -187,7 +209,10 @@ export function ExternalRolls() {
         const response = payload.response;
         const check = payload.visual?.previous ?? payload.visual;
         const entry = { ...entryFromResult(response.result, response.rollAs || response.playerName, response.rollTarget), color: check?.history?.color };
-        publishEntry(withReplay(entry, check));
+        const shared = payload.visual?.history;
+        if (shared?.action && !shared.trial && shared.id === response.rollId && shared.target === "dm" && isHistoryEntry(shared)) {
+          publishEntry(shared);
+        } else publishEntry(withReplay(entry, check));
         if (!payload.visual) return;
         try {
           const message = payload.visual;
@@ -208,13 +233,24 @@ export function ExternalRolls() {
         if (message.private) return;
         try {
           decodeVisual(message);
-          if (isHistoryEntry(message.history) && message.history.id === message.id && message.history.target === "everyone") publishEntry(withReplay(message.history, message));
+          if (isHistoryEntry(message.history) && !message.history.trial && !message.history.action && message.history.id === message.id && message.history.target === "everyone") publishEntry(withReplay(message.history, message));
+          if (message.transforms && !message.history && !message.check && !message.previous) {
+            rememberSave(message);
+          }
           if (message.dice.length) setRemote(message);
         } catch (error) { console.warn("Dice Forge visual", error); }
       });
+      offAction = OBR.broadcast.onMessage(ACTION_HISTORY, ({ data, connectionId: sender }) => {
+        if (sender === connectionId || !isPublicAction(data)) return;
+        void transport.players().then(players => {
+          if (!disposed && players.some(player => player.connectionId === sender && player.role === "GM")) publishEntry(data);
+        }).catch(console.warn);
+      });
       offCombat = OBR.broadcast.onMessage(COMBAT_HISTORY_CHANNEL, ({ data, connectionId: sender }) => {
-        const entry = combatHistoryEntry(data);
-        if (!entry) return;
+        const combat = combatHistoryEntry(data);
+        if (!combat) return;
+        const entry = withReplay(combat, saveVisuals.current.get(combat.id));
+        saveVisuals.current.delete(combat.id);
         if (sender === connectionId) {
           if (role === "GM") publishEntry(entry);
           return;
@@ -229,32 +265,48 @@ export function ExternalRolls() {
         const id = (data as { id?: string }).id;
         const entry = readHistory(historyStorage.current).find(item => item.id === id);
         if (!entry?.replay) return;
+        const damage = entry.action?.damage;
         const visual: VisualMessage = { ...entry.replay, id: `replay-${crypto.randomUUID()}`, name: entry.name, total: entry.total, private: true };
-        try { decodeVisual(visual); } catch { return; }
+        const followup: VisualMessage | undefined = damage?.replay ? {
+          ...damage.replay, id: `replay-${crypto.randomUUID()}`, name: entry.name, total: damage.total, private: true,
+          previous: { ...visual, check: true },
+        } : undefined;
+        try { decodeVisual(followup ?? visual); } catch { return; }
         setLocal(null);
         setRemote({ ...visual, total: undefined, transforms: undefined });
         remoteReplayTimers.current.set(visual.id, setTimeout(() => {
-          setRemote(previous => previous?.id === visual.id ? visual : previous);
           remoteReplayTimers.current.delete(visual.id);
-        }, 5000));
+          setRemote(previous => previous?.id === visual.id ? visual : previous);
+          if (!followup) return;
+          remoteReplayTimers.current.set(followup.id, setTimeout(() => {
+            setRemote(previous => previous?.id === visual.id ? { ...followup, total: undefined, transforms: undefined } : previous);
+            remoteReplayTimers.current.set(followup.id, setTimeout(() => {
+              setRemote(previous => previous?.id === followup.id ? followup : previous);
+              remoteReplayTimers.current.delete(followup.id);
+            }, 1600));
+          }, 900));
+        }, followup ? 1600 : 5000));
       });
       unregister = registerBridge({ transport, identity,
         perform: (plan, request) => request.playerId === id
-          ? runTrial(plan, request, perform, publishEntry, role === "GM") : perform(plan, request),
+          ? runTrial(plan, request, perform, publishAction, role === "GM") : perform(plan, request),
         deliverToGm: async (request, response, gms) => {
         const relay = await privateRelay;
         const visual = lastVisual.current;
         const matches = visual?.id === response.rollId || visual?.previous?.id === response.rollId;
-        await relay.send({ source: request.source, response, visual: matches ? visual : undefined }, gms);
+        const record = readHistory(historyStorage.current).find(entry => entry.id === response.rollId);
+        const shared = record?.action ? { ...record, trial: undefined } : undefined;
+        await relay.send({ source: request.source, response, visual: matches && visual ? { ...visual, history: shared ?? visual.history } : undefined }, gms);
       }, onError: error => console.error("Dice Forge bridge", error) });
     })().catch(error => console.error("Dice Forge initialization", error));
     return () => {
-      disposed = true; unregister?.(); offVisual?.(); offReplay?.(); offCombat?.(); closePrivate?.();
+      disposed = true; unregister?.(); offVisual?.(); offReplay?.(); offAction?.(); offCombat?.(); closePrivate?.();
       fail(new Error("Dice Forge закрылся"));
       for (const timer of remoteReplayTimers.current.values()) clearTimeout(timer);
       remoteReplayTimers.current.clear();
+      saveVisuals.current.clear();
     };
-  }, [perform, fail, publishEntry]);
+  }, [perform, fail, publishEntry, publishAction, rememberSave]);
 
   return <Box component="div" sx={{ position: "fixed", inset: 0, pointerEvents: "none", background: "transparent", overflow: "hidden" }}>
     {active && active.dice.length > 0 && <Box component="div" sx={{
