@@ -1,4 +1,8 @@
 import { CuboidCollider, RigidBody } from "@react-three/rapier";
+import { D20Collider } from "./D20Collider";
+import type { DiceTransform } from "../types/DiceTransform";
+
+export const ARENA_ZOOM = 1.12;
 
 // Use a very large wall size and thickness to avoid the possibility
 // of the dice teleporting through the dice tray
@@ -9,11 +13,21 @@ const ROOF_Y = WALL_THICKNESS + 1.5;
 const WALL_X = WALL_THICKNESS + 0.46; // Move the wall in a bit to account for the wood thickness
 const WALL_Z = WALL_THICKNESS + 0.96;
 
-export function TrayColliders({ arena = false, ...props }: JSX.IntrinsicElements["group"] & { arena?: boolean }) {
-  const wallX = arena ? WALL_THICKNESS + 2.15 : WALL_X;
-  const wallZ = arena ? WALL_THICKNESS + 1.15 : WALL_Z;
+export function TrayColliders({ arena = false, settledChecks, ...props }: JSX.IntrinsicElements["group"] & {
+  arena?: boolean;
+  settledChecks?: Record<string, DiceTransform>;
+}) {
+  const wallX = arena ? WALL_THICKNESS + 2.15 / ARENA_ZOOM : WALL_X;
+  const wallZ = arena ? WALL_THICKNESS + 1.15 / ARENA_ZOOM : WALL_Z;
   return (
     <group {...props}>
+      {settledChecks && Object.entries(settledChecks).map(([id, { position, rotation }]) => (
+        <RigidBody key={id} type="fixed" userData={{ material: "DICE" }}
+          position={[position.x, position.y, position.z]}
+          quaternion={[rotation.x, rotation.y, rotation.z, rotation.w]}>
+          <D20Collider />
+        </RigidBody>
+      ))}
       {/* Floor of the tray */}
       {/* Use a large friction and restitution to simulate a bouncy material */}
       <RigidBody

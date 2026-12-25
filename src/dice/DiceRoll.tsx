@@ -18,6 +18,7 @@ export function DiceRoll({
   transformsRef,
   Dice,
   arena = false,
+  settledChecks,
 }: {
   roll: DiceRollType;
   rollThrows: Record<string, DiceThrow>;
@@ -35,6 +36,7 @@ export function DiceRoll({
   /** Override to provide a custom Dice component  */
   Dice: React.FC<JSX.IntrinsicElements["group"] & { die: Die }>;
   arena?: boolean;
+  settledChecks?: Record<string, DiceTransform>;
 }) {
   const allowPhysicsDebug = useDebugStore((state) => state.allowPhysicsDebug);
 
@@ -94,7 +96,7 @@ export function DiceRoll({
         updateLoop="independent"
         paused={paused}
       >
-        <TrayColliders arena={arena} />
+        <TrayColliders arena={arena} settledChecks={settledChecks} />
         {dice?.map((die) => {
           const dieThrow = rollThrows[die.id];
           // Use a fixed transform if we have it

@@ -4,6 +4,7 @@ import { Environment, OrthographicCamera } from "@react-three/drei";
 import { Box } from "@mui/material";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DiceRoll } from "../dice/DiceRoll";
+import { ARENA_ZOOM } from "../colliders/TrayColliders";
 import { AudioListenerProvider } from "../audio/AudioListenerProvider";
 import { DiceThrower, randomLinearVelocity } from "../helpers/DiceThrower";
 import { getPluginId } from "../plugin/getPluginId";
@@ -37,22 +38,17 @@ interface PendingRoll {
 
 function ArenaCamera() {
   const { size } = useThree();
-  const zoom = Math.min(size.width / 4.65, size.height / 2.65);
+  const zoom = ARENA_ZOOM * Math.min(size.width / 4.65, size.height / 2.65);
   return <OrthographicCamera manual makeDefault position={[0, 5, 0]} rotation={[-Math.PI / 2, 0, 0]}
     left={-size.width / 2} right={size.width / 2} top={size.height / 2} bottom={-size.height / 2} zoom={zoom} near={0.1} far={20} />;
 }
 
 function DiceOverlay({ wire, onFinish }: { wire: VisualMessage; onFinish?: (id: string, value: number, transform: DiceTransform) => void }) {
   const data = useMemo(() => decodeVisual(wire), [wire]);
+  const settledChecks = useMemo(() => wire.previous && decodeVisual(wire.previous).transforms, [wire.previous]);
   return <Box component="div" data-testid="dice-overlay" sx={{
     position: "absolute", inset: 0, pointerEvents: "none", background: "transparent",
-    containerType: "size",
-    ...(wire.check || wire.previous ? {
-      width: "50%", left: wire.check ? 0 : "50%",
-      "@media (max-aspect-ratio: 1/1)": {
-        width: "100%", height: "50%", left: 0, top: wire.check ? 0 : "50%",
-      },
-    } : {}),
+    containerType: "size", "--arena-zoom": ARENA_ZOOM,
   }}>
     <Canvas frameloop="demand" gl={{ alpha: true, antialias: true }} dpr={[1, 1.5]}>
       <Suspense fallback={null}>
@@ -61,7 +57,7 @@ function DiceOverlay({ wire, onFinish }: { wire: VisualMessage; onFinish?: (id: 
           <Environment files={environment} />
           <ambientLight intensity={0.3} />
           <directionalLight position={[-3, 5, 2]} intensity={0.7} />
-          <DiceRoll key={wire.id} arena roll={data.roll} rollThrows={data.throws} finishedTransforms={data.transforms} onRollFinished={onFinish} />
+          <DiceRoll key={wire.id} arena settledChecks={settledChecks} roll={data.roll} rollThrows={data.throws} finishedTransforms={data.transforms} onRollFinished={onFinish} />
           <ArenaShadows dice={wire.dice} settled={Boolean(data.transforms)} />
         </AudioListenerProvider>
       </Suspense>

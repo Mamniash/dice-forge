@@ -1,5 +1,5 @@
 .df-critical {
-  --arena-unit: min(100cqw / 4.65, 100cqh / 2.65);
+  --arena-unit: calc(min(100cqw / 4.65, 100cqh / 2.65) * var(--arena-zoom));
   --effect-color: #ffce68;
   position: absolute;
   left: calc(50% + var(--die-x) * var(--arena-unit));
