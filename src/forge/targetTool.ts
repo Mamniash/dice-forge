@@ -203,4 +203,7 @@ export async function registerTargetTool() {
       return true;
     },
   });
+
+  // Start in targeting once per room, leaving subsequent tool choices to the player.
+  await OBR.tool.activateTool(tool);
 }
