@@ -45,17 +45,75 @@ export function stat(value: unknown): number | undefined {
   if (Number.isSafeInteger(number)) return number;
 }
 
-export function defense(action: Action, metadata: Record<string, unknown>) {
-  if (action !== "spray") return stat(metadata[forge + "Z007"]);
-  const score = stat(metadata[forge + "Z019"]);
-  return stat(metadata[forge + "Z025"]) ?? (score === undefined ? undefined : Math.floor((score - 10) / 2));
+const abilities = ["СИЛ", "ЛОВ", "ТЕЛ", "ИНТ", "МДР", "ХАР"] as const;
+type Ability = typeof abilities[number];
+type Damage = { dice: number; sides: number; bonus: number };
+type Rule = {
+  name: string;
+  damage: Damage[];
+  save?: { ability: Ability; dc: number };
+  reminder?: string;
+};
+
+function parseDamage(text: string): Damage[] {
+  const parts = text.split(/\+(?=\d+d)/i);
+  const damage = parts.map(part => {
+    const match = /^(\d+)d(4|6|8|10|12|20|100)([+-]\d+)?$/i.exec(part);
+    if (!match) throw Error("Проверь урон в скобках. Пример 1d8+4");
+    const dice = Number(match[1]);
+    const bonus = Number(match[3] ?? 0);
+    if (!dice || dice > 50 || Math.abs(bonus) > 999) throw Error("Проверь количество костей и бонус урона");
+    return { dice, sides: Number(match[2]), bonus };
+  });
+  if (damage.reduce((sum, part) => sum + part.dice * (part.sides === 100 ? 2 : 1), 0) > 50) {
+    throw Error("Слишком много костей урона для критического попадания");
+  }
+  return damage;
 }
 
-export function outcome(action: Action, natural: number, total: number, defenseValue: number) {
-  if (action === "spray" ? total >= 17 : natural === 1 || (natural !== 20 && total < defenseValue)) return;
-  const { dice, sides, bonus } = actions[action];
-  const count = action !== "spray" && natural === 20 ? dice * 2 : dice;
-  return count + "d" + sides + (bonus > 0 ? "+" + bonus : bonus || "");
+export function formulaRule(notation: string): Rule | undefined {
+  const formula = notation.replace(/\s/g, "");
+  const tag = /\{([^}]*)\}/.exec(formula)?.[1];
+  if (!tag || !/^(?:\d|d\d|[а-яё]+[-:])/i.test(tag)) return;
+  const match = /^(1d20|2d20k[hl]1)\{([^}]+)\}([+-]\d+)?$/i.exec(formula);
+  if (!match) throw Error("Проверь формулу. Пример 1d20{1d8+4}+7");
+  const save = /^([а-яё]+)-(\d+):(.+)$/i.exec(tag);
+  if (!save) return { name: "Атака", damage: parseDamage(tag) };
+  const ability = abilities.find(value => value === save[1].toUpperCase());
+  const dc = Number(save[2]);
+  if (!ability || dc < 1 || dc > 100 || match[3]) throw Error("Проверь спасбросок. Пример 1d20{ТЕЛ-17:2d12}");
+  return { name: "Спас " + ability + " · Сл " + dc, damage: parseDamage(save[3]), save: { ability, dc } };
+}
+
+function legacyRule(key: Action): Rule {
+  const { name, dice, sides, bonus } = actions[key];
+  return {
+    name, damage: [{ dice, sides, bonus }],
+    save: key === "spray" ? { ability: "ТЕЛ", dc: 17 } : undefined,
+    reminder: key === "grasp" ? "Без реакций до начала следующего хода цели" : undefined,
+  };
+}
+
+export function actionRule(actor: string, notation: string): Rule | undefined {
+  const legacy = resolveAction(actor, notation);
+  return legacy ? legacyRule(legacy.key) : formulaRule(notation);
+}
+
+export function defense(action: Action | Rule, metadata: Record<string, unknown>) {
+  const rule = typeof action === "string" ? legacyRule(action) : action;
+  if (!rule.save) return stat(metadata[forge + "Z007"]);
+  const index = abilities.indexOf(rule.save.ability);
+  const score = stat(metadata[forge + "Z0" + (17 + index)]);
+  return stat(metadata[forge + "Z0" + (23 + index)]) ?? (score === undefined ? undefined : Math.floor((score - 10) / 2));
+}
+
+export function outcome(action: Action | Rule, natural: number, total: number, defenseValue: number) {
+  const rule = typeof action === "string" ? legacyRule(action) : action;
+  if (rule.save ? total >= rule.save.dc : natural === 1 || (natural !== 20 && total < defenseValue)) return;
+  const critical = !rule.save && natural === 20;
+  return rule.damage.map(({ dice, sides, bonus }) =>
+    (critical ? dice * 2 : dice) + "d" + sides + (bonus > 0 ? "+" + bonus : bonus || "")
+  ).join("+");
 }
 
 export function health(hp: number, temp: number, amount: number) {

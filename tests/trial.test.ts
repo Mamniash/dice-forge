@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { defense, forge, health, outcome, resolveAction, trialAction } from "../src/forge/trialRules";
+import { actionRule, defense, forge, health, outcome, resolveAction, trialAction } from "../src/forge/trialRules";
 import { parseNotation, evaluateNotation } from "../src/forge/notation";
 
 test("Only marked formulas trigger the trial, with the correct kept d20", () => {
@@ -77,4 +77,31 @@ test("Forge test formulas select the right action for each actor and keep the fi
   assert.equal(resolveAction("Ашёт", "1d20{A01}+9"), undefined);
   assert.equal(resolveAction("Гон", "1d20+9"), undefined);
   assert.equal(resolveAction("Гон", "1d20{S02}"), undefined);
+});
+
+test("Self-contained formulas work independently of actor and preserve attack and critical damage", () => {
+  for (const formula of ["1d20{1d8+4}+7", "2d20kh1{1d8+4}+7", "2d20kl1{1d8+4}+7"]) {
+    const rule = actionRule("Любой персонаж", formula)!;
+    assert.equal(outcome(rule, 9, 16, 16), "1d8+4");
+    assert.equal(outcome(rule, 20, 27, 30), "2d8+4");
+    assert.equal(outcome(rule, 1, 8, 8), undefined);
+    assert.ok(parseNotation(formula).physical.every(die => die.type === "D20"));
+  }
+  const changed = actionRule("Переименованный герой", "1d20{2d6+3+1d4}+8")!;
+  assert.equal(outcome(changed, 20, 28, 16), "4d6+3+2d4");
+  assert.equal(actionRule("Гон", "1d20+9"), undefined);
+  assert.equal(actionRule("Гон", "1d20{A02}+9")?.name, "Шокирующее прикосновение");
+});
+
+test("Inline saves read the target's modifier and use the written DC", () => {
+  for (const [index, ability] of ["СИЛ", "ЛОВ", "ТЕЛ", "ИНТ", "МДР", "ХАР"].entries()) {
+    const rule = actionRule("Монстр", "1d20{" + ability + "-17:2d12}")!;
+    assert.equal(defense(rule, { [forge + "Z0" + (23 + index)]: "+3" }), 3);
+    assert.equal(defense(rule, { [forge + "Z0" + (17 + index)]: 8 }), -1);
+    assert.equal(outcome(rule, 14, 17, 3), undefined);
+    assert.equal(outcome(rule, 13, 16, 3), "2d12");
+  }
+  for (const bad of ["1d20{0d8}+7", "1d20{1d8++4}+7", "1d20{ТЕЛ-17:2d12}+3", "1d20{ТЕЛ-0:2d12}"]) {
+    assert.throws(() => actionRule("Монстр", bad));
+  }
 });

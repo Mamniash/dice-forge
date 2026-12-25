@@ -3,16 +3,21 @@ import { RollRequest } from "./bridge";
 import { HistoryEntry, historyKey, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
-import { defense, forge, health, outcome, resolveAction, stat } from "./trialRules";
+import { defense, forge, health, outcome, actionRule, stat } from "./trialRules";
 
 type Perform = (plan: RollPlan, request: RollRequest) => Promise<RollResult>;
 
 export async function runTrial(plan: RollPlan, request: RollRequest, perform: Perform, publish: (entry: HistoryEntry) => void, gm: boolean) {
   if (request.source !== "com.battle-system.forge") return perform(plan, request);
-  const resolved = resolveAction(request.playerName, request.diceNotation);
-  if (!resolved) return perform(plan, request);
-  const { key: action, name: actionName } = resolved;
   if (!gm) return perform(plan, request);
+  let action;
+  try {
+    action = actionRule(request.playerName, request.diceNotation);
+  } catch (error) {
+    void OBR.notification.show(String(error), "WARNING");
+    throw error;
+  }
+  if (!action) return perform(plan, request);
   const targetId = await selectedTarget();
   if (!targetId) throw Error("Сначала выбери цель клавишей E");
   const [target] = await OBR.scene.items.getItems([targetId]);
@@ -24,12 +29,13 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     throw Error("Проверь характеристики цели в Forge!");
   }
   const name = String(m[forge + "name"]);
-  const save = action === "spray";
-  const result = await perform(save ? parseNotation("1d20" + (value < 0 ? "" : "+") + value) : plan, request);
+  const save = Boolean(action.save);
+  const saveDice = /^2d20k[hl]1/i.exec(request.diceNotation.trim())?.[0] ?? "1d20";
+  const result = await perform(save ? parseNotation(saveDice + (value < 0 ? "" : "+") + value) : plan, request);
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;
   const formula = outcome(action, natural, result.totalValue, value);
-  const label = request.playerName + " · " + actionName;
+  const label = request.playerName + " · " + action.name;
   const status = save ? (formula ? "Провал" : "Успех") : !formula ? "Промах" : natural === 20 ? "Крит" : "Попадание";
   const entry: HistoryEntry = {
     id: request.rollId, name: label, notation: status, summary: status,
@@ -46,7 +52,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     });
     publish({
       ...entry, timestamp: Date.now(), total: damage.totalValue,
-      notation: action === "grasp" ? "Без реакций до начала следующего хода цели" : "",
+      notation: action.reminder ?? "",
       trial: { targetId, hp, temp },
     });
   } catch (error) {
