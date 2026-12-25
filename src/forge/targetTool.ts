@@ -153,18 +153,43 @@ export async function registerTargetTool() {
   const toggle = await trackMarkers();
   const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
   let hover: Item | undefined;
+  let hasPointer = false;
+  let firstPressUntil = 0;
+
+  function resetPointer() {
+    hover = undefined;
+    hasPointer = false;
+    firstPressUntil = 0;
+  }
 
   await OBR.tool.createMode({
     id: mode,
     icons: [{ ...icons[0], filter: { activeTools: [tool] } }],
     preventDrag: {},
     onToolClick: () => true,
-    onToolMove: (_, event) => { hover = event.target; },
-    onToolDown: (_, event) => { hover = event.target; },
+    onToolMove: (_, event) => {
+      hover = event.target;
+      hasPointer = true;
+      // Activation has no pointer coordinates. Use only a fresh token hit,
+      // never a stale target or a later movement across the map.
+      if (performance.now() < firstPressUntil && hover?.layer === "CHARACTER") toggle(hover);
+      firstPressUntil = 0;
+    },
+    onToolDown: (_, event) => {
+      firstPressUntil = 0;
+      hover = event.target;
+      hasPointer = true;
+    },
     onToolUp: (_, event) => { hover = event.target; },
-    onDeactivate: () => { hover = undefined; },
+    onDeactivate: resetPointer,
+    onKeyDown: (_, event) => {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (event.code !== "KeyE" && event.key?.toLowerCase() !== "e") return;
+      if (hasPointer) toggle(hover);
+      else firstPressUntil = performance.now() + 350;
+    },
   });
-  OBR.scene.onReadyChange(() => { hover = undefined; });
+  OBR.scene.onReadyChange(resetPointer);
 
   await OBR.tool.create({
     id: tool,
@@ -172,11 +197,10 @@ export async function registerTargetTool() {
     defaultMode: mode,
     shortcut: "E",
     onClick: context => {
-      if (context.activeTool !== tool) return true;
-      // The toolbar shortcut also fires while the tool is already active.
-      // Handle it here only, so a key event cannot toggle the same target twice.
-      toggle(hover);
-      return false;
+      if (context.activeTool === tool) return false;
+      resetPointer();
+      firstPressUntil = performance.now() + 350;
+      return true;
     },
   });
 }
