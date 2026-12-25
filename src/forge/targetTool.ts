@@ -165,6 +165,11 @@ export async function registerTargetTool() {
   await OBR.tool.createMode({
     id: mode,
     icons: [{ ...icons[0], filter: { activeTools: [tool] } }],
+    cursors: [
+      { cursor: "grabbing", filter: { dragging: true } },
+      { cursor: "pointer", filter: { target: [{ key: "locked", value: false }] } },
+      { cursor: "move" },
+    ],
     preventDrag: {},
     onToolClick: () => true,
     onToolMove: (_, event) => {
@@ -181,6 +186,8 @@ export async function registerTargetTool() {
       hasPointer = true;
     },
     onToolUp: (_, event) => { hover = event.target; },
+    onToolDragEnd: (_, event) => { hover = event.target; },
+    onToolDragCancel: resetPointer,
     onDeactivate: resetPointer,
     onKeyDown: (_, event) => {
       if (event.repeat || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
