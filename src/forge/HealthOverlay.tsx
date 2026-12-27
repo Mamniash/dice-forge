@@ -1,6 +1,5 @@
 import OBR, { isImage, type Image, type Item, type Vector2 } from "@owlbear-rodeo/sdk";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import { healthChanges, replaceHealthNumber, type HealthDelta, type Health } from "./healthChanges";
 import "./healthOverlay.css";
 
@@ -122,7 +121,6 @@ export function HealthOverlay() {
           <span key={kind} className={`df-health-${kind} df-health-${delta < 0 ? "loss" : "gain"}`}
             onAnimationEnd={index === values.length - 1
               ? () => setNumbers(old => old.filter(entry => entry.id !== id)) : undefined}>
-            {kind === "temp" && <ShieldOutlinedIcon fontSize="inherit" />}
             {delta < 0 ? "−" : "+"}{Math.abs(delta)}
           </span>
         ))}
