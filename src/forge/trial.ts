@@ -47,7 +47,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const entry: HistoryEntry = {
     ...entryFromResult(result, request.playerName, request.rollTarget),
     actionTarget: name,
-    action: { status, reminder: formula ? action.reminder : undefined },
+    action: { status },
   };
   publish(entry);
   if (!formula) return result;
@@ -56,14 +56,15 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     const damage = await perform(parseNotation(formula), {
       ...request, source: "com.mamniash.dice-forge/action-damage", rollId: crypto.randomUUID(), diceNotation: formula, playerName: label,
     }, { checkId: result.rollId });
-    const rolled = entryFromResult(damage, label, request.rollTarget);
     publish({
-      ...entry, action: { ...entry.action!, damage: { total: rolled.total, groups: rolled.groups } },
+      ...entryFromResult(damage, request.playerName, request.rollTarget),
+      actionTarget: name,
+      action: { status: "Урон", checkId: result.rollId, reminder: action.reminder },
       trial: { targetId, hp, temp },
     });
   } catch (error) {
     console.error(error);
-    publish({ ...entry, action: { status: "Ошибка броска урона" } });
+    void OBR.notification.show("Ошибка броска урона", "WARNING");
   }
   return result;
 }

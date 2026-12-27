@@ -35,7 +35,6 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
   const undo = combat.kind === "undo";
   const Icon = saves ? ShieldOutlinedIcon : undo ? UndoIcon : BoltOutlinedIcon;
   const accent = saves ? "primary" : undo ? "success" : "error";
-  const timestamp = new Date(entry.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
   return <Paper elevation={4} data-testid="combat-card" className={`df-combat-card ${arriving ? "df-combat-arriving" : ""}`}
     sx={{ width: "100%", border: "1px solid", borderColor: "divider", borderRadius: "12px", overflow: "hidden", flexShrink: 0,
@@ -49,7 +48,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
           <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
-        <Typography color="text.secondary" fontSize={11}>{entry.notation && entry.notation + " · "}{timestamp}</Typography>
+        {saves && <Typography color="text.secondary" fontSize={11}>{entry.notation}</Typography>}
       </Stack>
       {entry.replay && <Tooltip title="Воспроизвести анимацию" enterDelay={350} disableInteractive>
         <span><IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy} onClick={() => onReplay(entry)}><PlayCircleOutlineIcon fontSize="small" /></IconButton></span>

@@ -198,7 +198,7 @@ export function ResultsPanel() {
   const entries = allEntries.slice(0, historyLimit);
   const beforePrepend = useRef<{ height: number; top: number }>();
   const newestId = entries[0]?.id;
-  const newestCombat = entries[0]?.combat?.kind ?? entries[0]?.action?.damage?.total;
+  const newestCombat = entries[0]?.combat?.kind;
   const frame = useFrameSize();
   const feedHeight = Math.max(0, frame.height - FEED_OFFSET);
   const displayed = loaded && expanded;
@@ -354,13 +354,13 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         <Stack direction="row" alignItems="center" gap={0.55}>
           {scope && <LockOutlinedIcon titleAccess={scope} sx={{ fontSize: 13, color: "text.secondary" }} />}
           <Typography fontSize={13} fontWeight={750} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>
-            <Box component="span" sx={{ color }}>{entry.name}</Box>
+            {entry.name}
             {entry.actionTarget && <> → {entry.actionTarget}</>}
           </Typography>
         </Stack>
         <Stack direction="row" alignItems="center" gap={0.6} flexWrap="wrap" useFlexGap>
           {status && <Typography fontSize={12} fontWeight={700}
-            color={["Промах", "Провал", "Ошибка броска урона"].includes(status) ? "error.main" : "success.main"}>{status}</Typography>}
+            color={status === "Урон" ? "text.secondary" : ["Промах", "Провал", "Ошибка броска урона"].includes(status) ? "error.main" : "success.main"}>{status}</Typography>}
           <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
         </Stack>
@@ -382,7 +382,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         </Typography>}
         {error && <Typography fontSize={12} color="error.main">{error}</Typography>}
       </Stack>
-      <Stack direction="row" alignItems="center" gap={0.25} sx={{ flexShrink: 0, borderLeft: "1px solid", borderColor: "divider", pl: 0.9 }}>
+      <Stack direction="row" alignItems="center" gap={0.25} sx={{ flexShrink: 0 }}>
         <Typography color="primary.main" fontWeight={800} sx={{
           fontSize: 24, lineHeight: 1, fontVariantNumeric: "tabular-nums", textAlign: "right",
           width: "3ch", whiteSpace: "nowrap",

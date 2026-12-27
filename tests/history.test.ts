@@ -78,3 +78,26 @@ test("An attack keeps its dice, then adds damage and a decision without leaking 
     assert.deepEqual(final.groups, check.groups);
   }
 });
+
+test("An attack and its damage stay separate when a GM confirms or cancels", () => {
+  const check: HistoryEntry = {
+    ...entry("check", 10), actionTarget: "Гоблин", action: { status: "Попадание" },
+  };
+  const damage: HistoryEntry = {
+    ...entry("damage", 12), actionTarget: "Гоблин", total: 9, notation: "1d8+4",
+    groups: [{ type: "d8", values: [[5, true]], total: 5 }],
+    action: { status: "Урон", checkId: check.id },
+    trial: { hp: 40, temp: 3, targetId: "unit" },
+  };
+  const open = publicAction(damage);
+  assert.ok(isPublicAction(open));
+  assert.equal(open.trial, undefined);
+  assert.equal(isPublicAction(damage), false);
+  for (const decision of ["applied", "cancelled"] as const) {
+    const final = publicAction({ ...damage, action: { ...damage.action!, decision } });
+    const updated = mergeHistory(mergeHistory([check], open), final);
+    assert.deepEqual(updated, [final, check]);
+    assert.deepEqual(mergeHistory(updated, open), updated);
+    assert.deepEqual(mergeHistory([final], check), updated);
+  }
+});

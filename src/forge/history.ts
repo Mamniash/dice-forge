@@ -31,6 +31,8 @@ export interface HistoryEntry {
   actionTarget?: string;
   action?: {
     status: string;
+    checkId?: string;
+    // Older history entries stored both rolls in a single card.
     damage?: Pick<HistoryEntry, "groups" | "total" | "replay">;
     decision?: "applied" | "cancelled";
     reminder?: string;
@@ -90,7 +92,8 @@ export function publicAction(entry: HistoryEntry): HistoryEntry {
 export function isPublicAction(value: unknown): value is HistoryEntry {
   if (!isHistoryEntry(value) || value.target !== "everyone" || value.trial ||
       typeof value.actionTarget !== "string" || typeof value.action?.status !== "string") return false;
-  const { damage, decision } = value.action;
+  const { damage, decision, checkId } = value.action;
+  if (checkId !== undefined && (typeof checkId !== "string" || !checkId || checkId === value.id)) return false;
   if (decision && !["applied", "cancelled"].includes(decision)) return false;
   if (value.action.reminder !== undefined && typeof value.action.reminder !== "string") return false;
   return !damage || isHistoryEntry({ ...value, groups: damage.groups, total: damage.total });

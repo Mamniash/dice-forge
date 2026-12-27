@@ -99,12 +99,7 @@ export function ExternalRolls() {
 
   const publishAction = useCallback((entry: HistoryEntry) => {
     const visual = lastVisual.current;
-    const check = visual?.previous ?? visual;
-    const record = withReplay({ ...entry, color: playerColor.current }, check?.id === entry.id ? check : undefined);
-    if (record.action?.damage && visual?.previous?.id === entry.id) {
-      const { style, dice, throws, transforms, criticals } = visual;
-      record.action = { ...record.action, damage: { ...record.action.damage, replay: { style, dice, throws, transforms, criticals } } };
-    }
+    const record = withReplay({ ...entry, color: playerColor.current }, visual?.id === entry.id ? visual : undefined);
     publishEntry(record);
     shareAction(record);
   }, [publishEntry]);
@@ -209,9 +204,13 @@ export function ExternalRolls() {
         const response = payload.response;
         const check = payload.visual?.previous ?? payload.visual;
         const entry = { ...entryFromResult(response.result, response.rollAs || response.playerName, response.rollTarget), color: check?.history?.color };
-        const shared = payload.visual?.history;
+        const shared = check?.history;
         if (shared?.action && !shared.trial && shared.id === response.rollId && shared.target === "dm" && isHistoryEntry(shared)) {
           publishEntry(shared);
+          const damage = payload.visual?.history;
+          if (damage?.action?.checkId === shared.id && !damage.trial && damage.target === "dm" && isHistoryEntry(damage)) {
+            publishEntry(damage);
+          }
         } else publishEntry(withReplay(entry, check));
         if (!payload.visual) return;
         try {
@@ -294,9 +293,16 @@ export function ExternalRolls() {
         const relay = await privateRelay;
         const visual = lastVisual.current;
         const matches = visual?.id === response.rollId || visual?.previous?.id === response.rollId;
-        const record = readHistory(historyStorage.current).find(entry => entry.id === response.rollId);
-        const shared = record?.action ? { ...record, trial: undefined } : undefined;
-        await relay.send({ source: request.source, response, visual: matches && visual ? { ...visual, history: shared ?? visual.history } : undefined }, gms);
+        const entries = readHistory(historyStorage.current);
+        function forRelay(roll: VisualMessage): VisualMessage {
+          const record = entries.find(entry => entry.id === roll.id);
+          return {
+            ...roll,
+            history: record?.action ? { ...record, trial: undefined } : roll.history,
+            previous: roll.previous ? forRelay(roll.previous) : undefined,
+          };
+        }
+        await relay.send({ source: request.source, response, visual: matches && visual ? forRelay(visual) : undefined }, gms);
       }, onError: error => console.error("Dice Forge bridge", error) });
     })().catch(error => console.error("Dice Forge initialization", error));
     return () => {
