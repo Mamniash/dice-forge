@@ -1,6 +1,7 @@
 import OBR, { isImage, type Image, type Item, type Vector2 } from "@owlbear-rodeo/sdk";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { healthChanges, replaceHealthNumber } from "./healthChanges";
+import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
+import { healthChanges, replaceHealthNumber, type HealthDelta, type Health } from "./healthChanges";
 import "./healthOverlay.css";
 
 interface TokenTop extends Vector2 {
@@ -10,7 +11,7 @@ interface TokenTop extends Vector2 {
 interface FloatingNumber {
   id: number;
   tokenId: string;
-  delta: number;
+  values: HealthDelta[];
   top: TokenTop;
 }
 
@@ -54,7 +55,7 @@ export function HealthOverlay() {
       if (!ready) return;
       let dpi = 0;
       const grid = OBR.scene.grid.getDpi().then(value => { dpi = value; return value; });
-      let previous = new Map<string, number>();
+      let previous = new Map<string, Health>();
       let initialized = false;
       const pending = new Map<string, number>();
       function update(items: Item[]) {
@@ -71,13 +72,13 @@ export function HealthOverlay() {
             return top.x === entry.top.x && top.y === entry.top.y && top.size === entry.top.size ? entry : { ...entry, top };
           });
         });
-        for (const { token, delta } of changes) {
+        for (const { token, values } of changes) {
           const id = ++sequence;
           pending.set(token.id, id);
           void grid.then(value => tokenTop(token, value)).then(top => {
             if (scene !== generation || !previous.has(token.id) || pending.get(token.id) !== id) return;
             pending.delete(token.id);
-            setNumbers(old => replaceHealthNumber(old, { id, tokenId: token.id, delta, top }));
+            setNumbers(old => replaceHealthNumber(old, { id, tokenId: token.id, values, top }));
           }).catch(console.warn);
         }
       }
@@ -113,14 +114,18 @@ export function HealthOverlay() {
 
   if (!active) return null;
   return <div ref={layer} className="df-health-overlay" aria-hidden="true">
-    {numbers.map(({ id, top, delta }) => (
+    {numbers.map(({ id, top, values }) => (
       <div key={id} className="df-health-anchor" style={{
         "--world-x": top.x + "px", "--world-y": top.y + "px", "--token-size": top.size + "px",
       } as CSSProperties}>
-        <span className={delta < 0 ? "df-health-loss" : "df-health-gain"}
-          onAnimationEnd={() => setNumbers(old => old.filter(entry => entry.id !== id))}>
-          {delta < 0 ? "−" : "+"}{Math.abs(delta)}
-        </span>
+        {values.map(({ kind, delta }, index) => (
+          <span key={kind} className={`df-health-${kind} df-health-${delta < 0 ? "loss" : "gain"}`}
+            onAnimationEnd={index === values.length - 1
+              ? () => setNumbers(old => old.filter(entry => entry.id !== id)) : undefined}>
+            {kind === "temp" && <ShieldOutlinedIcon fontSize="inherit" />}
+            {delta < 0 ? "−" : "+"}{Math.abs(delta)}
+          </span>
+        ))}
       </div>
     ))}
   </div>;
