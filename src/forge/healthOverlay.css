@@ -14,10 +14,11 @@
   top: calc(var(--origin-y) + var(--zoom) * var(--world-y));
   transform: translateX(-50%);
   white-space: nowrap;
-  font: 700 30px/1.2 Roboto, sans-serif;
-  -webkit-text-stroke: 4px #151420;
+  font: 700 1em/1.2 Roboto, sans-serif;
+  font-size: calc(var(--token-size) * var(--zoom) * 0.30);
+  -webkit-text-stroke: 0.13em #151420;
   paint-order: stroke fill;
-  text-shadow: 0 2px 6px #000b;
+  text-shadow: 0 0.06em 0.2em #000b;
 }
 
 .df-health-anchor span {
@@ -29,15 +30,17 @@
 .df-health-gain { color: #56ef91; }
 
 @keyframes df-health-rise {
-  0% { opacity: 1; transform: translateY(-100%); }
-  60% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(calc(-100% - 52px)); }
+  0% { opacity: 0; transform: translateY(-100%); }
+  18% { opacity: 1; }
+  45% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(calc(-100% - 0.8em)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .df-health-anchor span { animation-name: df-health-fade; }
   @keyframes df-health-fade {
-    0%, 60% { opacity: 1; }
+    0% { opacity: 0; }
+    18%, 45% { opacity: 1; }
     100% { opacity: 0; }
   }
 }

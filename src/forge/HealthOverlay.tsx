@@ -3,14 +3,18 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { healthChanges, replaceHealthNumber } from "./healthChanges";
 import "./healthOverlay.css";
 
+interface TokenTop extends Vector2 {
+  size: number;
+}
+
 interface FloatingNumber {
   id: number;
   tokenId: string;
   delta: number;
-  top: Vector2;
+  top: TokenTop;
 }
 
-function imageTop(token: Image, dpi: number): Vector2 {
+function imageTop(token: Image, dpi: number): TokenTop {
   const factor = dpi / token.grid.dpi;
   const { width, height } = token.image;
   const { offset } = token.grid;
@@ -19,17 +23,20 @@ function imageTop(token: Image, dpi: number): Vector2 {
   const radians = token.rotation * Math.PI / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
-  const halfHeight = factor * (Math.abs(width * token.scale.x * sin) + Math.abs(height * token.scale.y * cos)) / 2;
+  const scaledWidth = factor * width * Math.abs(token.scale.x);
+  const scaledHeight = factor * height * Math.abs(token.scale.y);
+  const halfHeight = (scaledWidth * Math.abs(sin) + scaledHeight * Math.abs(cos)) / 2;
   return {
+    size: Math.min(scaledWidth, scaledHeight),
     x: token.position.x + dx * cos - dy * sin,
     y: token.position.y + dx * sin + dy * cos - halfHeight,
   };
 }
 
-async function tokenTop(token: Item, dpi: number): Promise<Vector2> {
+async function tokenTop(token: Item, dpi: number): Promise<TokenTop> {
   if (isImage(token) && token.grid.dpi > 0) return imageTop(token, dpi);
   const bounds = await OBR.scene.items.getItemBounds([token.id]);
-  return { x: bounds.center.x, y: bounds.min.y };
+  return { x: bounds.center.x, y: bounds.min.y, size: Math.min(bounds.width, bounds.height) };
 }
 
 export function HealthOverlay() {
@@ -61,7 +68,7 @@ export function HealthOverlay() {
             const token = items.find(item => item.id === entry.tokenId);
             if (!token || !isImage(token) || !dpi || token.grid.dpi <= 0) return entry;
             const top = imageTop(token, dpi);
-            return top.x === entry.top.x && top.y === entry.top.y ? entry : { ...entry, top };
+            return top.x === entry.top.x && top.y === entry.top.y && top.size === entry.top.size ? entry : { ...entry, top };
           });
         });
         for (const { token, delta } of changes) {
@@ -107,7 +114,9 @@ export function HealthOverlay() {
   if (!active) return null;
   return <div ref={layer} className="df-health-overlay" aria-hidden="true">
     {numbers.map(({ id, top, delta }) => (
-      <div key={id} className="df-health-anchor" style={{ "--world-x": top.x + "px", "--world-y": top.y + "px" } as CSSProperties}>
+      <div key={id} className="df-health-anchor" style={{
+        "--world-x": top.x + "px", "--world-y": top.y + "px", "--token-size": top.size + "px",
+      } as CSSProperties}>
         <span className={delta < 0 ? "df-health-loss" : "df-health-gain"}
           onAnimationEnd={() => setNumbers(old => old.filter(entry => entry.id !== id))}>
           {delta < 0 ? "−" : "+"}{Math.abs(delta)}
