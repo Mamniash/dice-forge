@@ -23,15 +23,15 @@
 
 .df-health-anchor span {
   display: block;
-  animation: df-health-rise 1.35s linear both;
+  animation: df-health-rise 1.55s linear both;
 }
 
 .df-health-loss { color: #ff535e; }
 .df-health-gain { color: #56ef91; }
 
 @keyframes df-health-rise {
-  0% { opacity: 0; transform: translateY(-100%); }
-  18% { opacity: 1; }
+  0% { opacity: 0; transform: translateY(calc(-100% + 0.33em)); }
+  16% { opacity: 1; }
   45% { opacity: 1; }
   100% { opacity: 0; transform: translateY(calc(-100% - 0.8em)); }
 }
@@ -40,7 +40,7 @@
   .df-health-anchor span { animation-name: df-health-fade; }
   @keyframes df-health-fade {
     0% { opacity: 0; }
-    18%, 45% { opacity: 1; }
+    16%, 45% { opacity: 1; }
     100% { opacity: 0; }
   }
 }
