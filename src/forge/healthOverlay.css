@@ -25,12 +25,11 @@
 
 .df-health-anchor span {
   grid-area: 1 / 1;
-  --duration: 1.72s;
-  animation: df-health-rise var(--duration) linear both;
+  animation: df-health-rise 1.72s linear both;
 }
 
-/* Start the second number at the first number's 45% fade keyframe. */
-.df-health-anchor span + span { animation-delay: calc(var(--duration) * 0.45); }
+/* Leave enough space between two numbers rising from the same token. */
+.df-health-anchor span + span { animation-delay: 1.1s; }
 
 .df-health-loss { color: #ff535e; }
 .df-health-gain { color: #56ef91; }
