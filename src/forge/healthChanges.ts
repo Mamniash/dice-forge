@@ -16,3 +16,12 @@ export function healthChanges<T extends Token>(previous: ReadonlyMap<string, num
   }
   return { current, changes };
 }
+
+export function healthMotion(elapsed: number, dpi: number, reducedMotion = false) {
+  const progress = Math.max(0, elapsed / 1500);
+  if (progress >= 1) return;
+  return {
+    rise: reducedMotion ? 0 : dpi * 0.65 * progress,
+    opacity: Math.min(1, (1 - progress) / 0.35),
+  };
+}

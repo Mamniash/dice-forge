@@ -6,7 +6,6 @@ import CssBaseline from "@mui/material/CssBaseline";
 import "./fonts/fonts.css";
 import { GlobalStyles } from "./GlobalStyles";
 import { PluginThemeProvider } from "./plugin/PluginThemeProvider";
-import { HealthOverlay } from "./forge/HealthOverlay";
 import { ExternalRolls } from "./forge/ExternalRolls";
 import { PluginGate } from "./plugin/PluginGate";
 
@@ -17,7 +16,6 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       <GlobalStyles />
       <PluginGate>
         <ExternalRolls />
-        <HealthOverlay />
       </PluginGate>
     </PluginThemeProvider>
   </React.StrictMode>
