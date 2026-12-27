@@ -125,6 +125,36 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
   const newest = history[0]?.timestamp ?? 0;
   const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
 
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  const [hovered, setHovered] = useState(false);
+  const [settled, setSettled] = useState(false);
+
+  useLayoutEffect(() => {
+    if (displayed) {
+      setSettled(false);
+      return;
+    }
+    const compact = window.matchMedia(`(max-width: ${DOCK_FRAME_WIDTH + 4}px) and (max-height: ${DOCK_HEIGHT + 2}px)`);
+    let paint = 0;
+    function settle() {
+      cancelAnimationFrame(paint);
+      if (!compact.matches) return;
+      // The first paint may still use the old anchor. Restore the button on the next one.
+      paint = requestAnimationFrame(() => {
+        paint = requestAnimationFrame(() => {
+          setSettled(true);
+          setHovered(Boolean(toggleButton.current?.matches(":hover")));
+        });
+      });
+    }
+    compact.addEventListener("change", settle);
+    settle();
+    return () => {
+      compact.removeEventListener("change", settle);
+      cancelAnimationFrame(paint);
+    };
+  }, [displayed]);
+
   function toggle() {
     updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
   }
@@ -133,7 +163,7 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
     updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false, autoOpen: true });
   }
 
-  return <Box component="div" className={displayed ? "df-results" : "df-results df-dock-collapsed"} sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_FRAME_WIDTH, height: DOCK_HEIGHT }}>
+  return <Box component="div" className="df-results" data-settling={!displayed && !settled} sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_FRAME_WIDTH, height: DOCK_HEIGHT }}>
     <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
       <Paper elevation={1} className={`df-dock-clear ${displayed ? "df-dock-clear-visible" : ""}`} aria-hidden={!displayed}
         sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
@@ -142,9 +172,12 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
         </span></Tooltip>
       </Paper>
       <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
-        <Button fullWidth disableRipple color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
+        <Button ref={toggleButton} className="df-history-toggle" fullWidth disableRipple color="inherit" size="small" disabled={!loaded}
+          onPointerEnter={() => setHovered(true)}
+          onPointerLeave={() => { if (displayed || settled) setHovered(false); }} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
-          sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
+          sx={{ bgcolor: hovered ? "action.hover" : "transparent", "&:hover": { bgcolor: "action.hover" },
+            minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
           <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
           {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
           <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
