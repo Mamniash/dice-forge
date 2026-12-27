@@ -1,4 +1,3 @@
-import OBR from "@owlbear-rodeo/sdk";
 import { useEffect, useState } from "react";
 import { watchPause } from "./pause";
 
@@ -7,6 +6,6 @@ export function PauseIndicator() {
   useEffect(() => watchPause((paused, gm) => setVisible(paused && gm)), []);
   if (!visible) return null;
   return <div className="df-pause df-pause-gm" role="status">
-    <span className="df-pause-label">Пауза</span>
+    <span className="df-pause-label">Игра на паузе</span>
   </div>;
 }

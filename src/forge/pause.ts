@@ -6,7 +6,20 @@ const pauseKey = getPluginId("paused");
 const modalId = getPluginId("pause-screen");
 export const blockedTool = getPluginId("paused-tool");
 const blockedMode = getPluginId("paused-mode");
-const icons = [{ icon: "/pause.svg", label: "Пауза" }];
+const pauseChannel = getPluginId("pause-request");
+const hiddenIcons = [{ icon: "/pause.svg", label: "Пауза", filter: { roles: ["GM" as const] } }];
+
+export function listenForPauseKey() {
+  function keydown(event: KeyboardEvent) {
+    if (event.code !== "Space" || event.repeat || event.altKey || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input, textarea, select"))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void OBR.broadcast.sendMessage(pauseChannel, null, { destination: "LOCAL" }).catch(console.warn);
+  }
+  window.addEventListener("keydown", keydown, true);
+  return () => window.removeEventListener("keydown", keydown, true);
+}
 
 export function watchPause(change: (paused: boolean, gm: boolean) => void) {
   let disposed = false;
@@ -89,12 +102,11 @@ export function registerPause() {
   }
 
   toggleRequest = toggle;
-  void OBR.tool.createAction({
-    id: getPluginId("pause-action"),
-    icons: [{ icon: "/pause.svg", label: "Пауза / продолжить", filter: { roles: ["GM"] } }],
-    shortcut: "Space",
-    onClick: requestPause,
-  }).catch(console.warn);
+  OBR.broadcast.onMessage(pauseChannel, ({ connectionId }) => {
+    void OBR.player.getConnectionId().then(own => {
+      if (own === connectionId) requestPause();
+    }).catch(console.warn);
+  });
 
   async function blockPlayer() {
     void OBR.modal.open({
@@ -113,10 +125,10 @@ export function registerPause() {
     }
     [previousTool, previousMode] = await Promise.all([OBR.tool.getActiveTool(), OBR.tool.getActiveToolMode()]);
     await OBR.tool.createMode({
-      id: blockedMode, icons: [{ ...icons[0], filter: { activeTools: [blockedTool] } }],
+      id: blockedMode, icons: hiddenIcons,
       preventDrag: {}, onToolClick: () => false, onToolDoubleClick: () => false,
     });
-    await OBR.tool.create({ id: blockedTool, icons, defaultMode: blockedMode });
+    await OBR.tool.create({ id: blockedTool, icons: hiddenIcons, defaultMode: blockedMode });
     toolReady = true;
     // Changing the active mode cancels an in-progress drag on this client.
     await OBR.tool.activateTool(blockedTool);

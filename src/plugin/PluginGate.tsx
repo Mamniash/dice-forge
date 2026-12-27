@@ -1,3 +1,4 @@
+import { listenForPauseKey } from "../forge/pause";
 import OBR from "@owlbear-rodeo/sdk";
 import React, { useEffect, useState } from "react";
 
@@ -13,6 +14,11 @@ export function PluginGate({ children }: { children: React.ReactNode }) {
       OBR.onReady(() => setReady(true));
     }
   }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    return listenForPauseKey();
+  }, [ready]);
 
   if (ready) {
     return <>{children}</>;

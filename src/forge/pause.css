@@ -15,37 +15,41 @@ body.df-paused {
 }
 
 .df-paused .df-pause {
-  background: radial-gradient(ellipse, #13152912 30%, #10122552);
+  background: #1012221a;
   pointer-events: auto;
   cursor: default;
 }
 
 .df-pause-label {
   display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
-  padding: 12px 20px;
-  border-radius: 30px;
-  background: #222639e8;
+  width: 100%;
+  padding: 26px 0;
+  background: linear-gradient(90deg, transparent, #141727aa 30%, #141727aa 70%, transparent);
   color: #fff;
-  box-shadow: 0 3px 14px #0004;
-  font: 600 18px/1.25 Roboto, system-ui, sans-serif;
+  text-shadow: 0 2px 6px #000;
+  font: 600 clamp(18px, 2.2vw, 30px)/1.3 Roboto, system-ui, sans-serif;
+  letter-spacing: 0.045em;
 }
 
 .df-pause-label::before {
   content: "";
-  width: 14px;
-  height: 18px;
-  border-inline: 5px solid #bb99ff;
+  width: 36px;
+  height: 44px;
+  border-inline: 11px solid #d4baff;
   box-sizing: border-box;
+  filter: drop-shadow(0 2px 6px #0007);
+  animation: df-pause-pulse 3s ease-in-out infinite;
 }
 
-.df-pause-gm {
-  align-items: start;
-  padding-top: 16px;
+@keyframes df-pause-pulse {
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
 }
 
-.df-pause-gm .df-pause-label {
-  padding: 8px 14px;
-  font-size: 14px;
+@media (prefers-reduced-motion: reduce) {
+  .df-pause-label::before { animation: none; }
 }
