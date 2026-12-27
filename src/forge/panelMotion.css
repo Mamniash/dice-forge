@@ -73,17 +73,21 @@
 .df-results, .df-results * {
   user-select: none;
   -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-tap-highlight-color: transparent;
 }
+.df-results ::selection { background: transparent; }
 .df-history-sheet {
   opacity: 0;
-  transform: translateY(6px);
+  transform: translate3d(0, 6px, 0);
+  contain: paint;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 150ms ease, transform 150ms ease, visibility 0s linear 150ms;
+  transition: opacity 160ms ease, transform 160ms ease-out, visibility 0s linear 160ms;
 }
 .df-history-sheet.df-history-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
   visibility: visible;
   pointer-events: auto;
   transition-delay: 0s;
@@ -149,18 +153,15 @@
   flex-direction: column;
   min-height: 100%;
 }
-.df-history-scroll .simplebar-track.simplebar-vertical,
-.df-combat-table-scroll .simplebar-track.simplebar-vertical {
+.df-history-scroll .simplebar-track.simplebar-vertical {
   right: 0;
   width: 7px;
 }
-.df-history-scroll .simplebar-scrollbar:before,
-.df-combat-table-scroll .simplebar-scrollbar:before {
+.df-history-scroll .simplebar-scrollbar:before {
   left: 3px;
   right: 1px;
 }
-.df-history-scroll .simplebar-track.simplebar-horizontal,
-.df-combat-table-scroll .simplebar-track.simplebar-horizontal {
+.df-history-scroll .simplebar-track.simplebar-horizontal {
   display: none;
 }
 
@@ -169,11 +170,6 @@
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.df-combat-table-scroll .simplebar-scrollbar:before {
-  background: currentColor;
-  border-radius: 6px;
-}
-.df-combat-table-scroll .simplebar-scrollbar.simplebar-visible:before { opacity: 0.42; }
 .df-save-dice {
   display: flex;
   justify-content: center;

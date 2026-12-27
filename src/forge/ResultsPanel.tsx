@@ -30,14 +30,15 @@ const HISTORY_PAGE_SIZE = 12;
 const setWidth = (width: number) => OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
 const setHeight = (height: number) => OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
 
-function useHistorySize(expanded: boolean, ready: boolean) {
+function useHistorySize(expanded: boolean, frame: { width: number; height: number }) {
   const resize = useHostSize(setWidth, setHeight);
-  const height = useRef(FEED_HEIGHT + FEED_OFFSET);
+  const [height, setFullHeight] = useState(FEED_HEIGHT + FEED_OFFSET);
+  const ready = frame.width >= FEED_WIDTH - 8 && frame.height >= height - 2;
   const shrink = useCallback(() => resize(DOCK_FRAME_WIDTH, DOCK_HEIGHT), [resize]);
 
   useLayoutEffect(() => {
     if (expanded) {
-      resize(FEED_WIDTH, height.current);
+      resize(FEED_WIDTH, height);
       return;
     }
     if (!ready || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -47,19 +48,18 @@ function useHistorySize(expanded: boolean, ready: boolean) {
     // A fallback for interrupted transitions, including background tabs.
     const timer = window.setTimeout(shrink, 200);
     return () => window.clearTimeout(timer);
-  }, [expanded, ready, resize, shrink]);
+  }, [expanded, height, ready, resize, shrink]);
 
   useEffect(() => {
     let disposed = false;
     void OBR.viewport.getHeight().then(value => {
       if (disposed || !Number.isFinite(value) || value <= 0) return;
-      height.current = Math.min(FEED_HEIGHT, Math.max(120, value - 90)) + FEED_OFFSET;
-      if (expanded) resize(FEED_WIDTH, height.current);
+      setFullHeight(Math.min(FEED_HEIGHT, Math.max(120, value - 90)) + FEED_OFFSET);
     }).catch(console.warn);
     return () => { disposed = true; };
-  }, [expanded, resize]);
+  }, []);
 
-  return shrink;
+  return { shrink, ready, feedHeight: height - FEED_OFFSET };
 }
 
 type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; autoOpen: boolean };
@@ -142,7 +142,7 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
         </span></Tooltip>
       </Paper>
       <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
-        <Button fullWidth color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
+        <Button fullWidth disableRipple color="inherit" size="small" disabled={!loaded} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
           sx={{ minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
           <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
@@ -167,10 +167,8 @@ export function ResultsPanel() {
   const newestId = entries[0]?.id;
   const newestCombat = entries[0]?.combat?.kind;
   const frame = useFrameSize();
-  const feedHeight = Math.max(0, frame.height - FEED_OFFSET);
   const displayed = loaded && expanded;
-  const ready = frame.width >= FEED_WIDTH - 8 && frame.height > DOCK_HEIGHT;
-  const shrink = useHistorySize(displayed, ready);
+  const { shrink, ready, feedHeight } = useHistorySize(displayed, frame);
   const newest = history[0]?.timestamp ?? 0;
   const lastId = useRef<string>();
   const initialized = useRef(false);
@@ -202,7 +200,7 @@ export function ResultsPanel() {
     const element = list.current;
     if (!element) return;
     element.scrollTop = element.scrollHeight;
-  }, [displayed, ready, newestId, newestCombat, cleared, frame.height, frame.width]);
+  }, [displayed, ready, newestId, newestCombat, cleared, feedHeight]);
 
   function loadOlder() {
     if (!displayed || !ready) return;
@@ -224,9 +222,17 @@ export function ResultsPanel() {
     void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
   }, []);
 
-  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: "100%", height: FEED_OFFSET }}>
+  return <Box component="div" className="df-results"
+    onMouseDownCapture={event => {
+      if (event.button === 0 && !(event.target as Element).closest(".simplebar-track")) {
+        event.preventDefault();
+        window.getSelection()?.removeAllRanges();
+      }
+    }}
+    onDragStart={event => event.preventDefault()}
+    sx={{ position: "absolute", right: 0, bottom: 0, width: "100%", height: FEED_OFFSET }}>
     <Box component="div" className={`df-history-sheet ${displayed && ready ? "df-history-visible" : ""}`} aria-hidden={!displayed || !ready}
-      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: "100%", height: feedHeight, display: "flex", flexDirection: "column", pl: "6px" }}
+      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: FEED_WIDTH, height: feedHeight, display: "flex", flexDirection: "column", pl: "6px" }}
       onTransitionEnd={event => {
         if (event.target === event.currentTarget && event.propertyName === "opacity" && !displayed) shrink();
       }}>
