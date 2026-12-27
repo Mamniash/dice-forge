@@ -136,7 +136,7 @@ export function HistoryDock() {
         aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
         sx={{ height: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
         <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
-        {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
+        {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: 3, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
         <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
       </Button>
     </Paper>

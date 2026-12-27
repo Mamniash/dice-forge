@@ -42,7 +42,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
     sx={{ width: "100%", border: "1px solid", borderColor: "divider", borderRadius: "12px", overflow: "hidden", flexShrink: 0,
       bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.075) : theme.palette.background.paper,
       backgroundImage: "none" }}>
-    <Stack direction="row" alignItems="center" sx={{ px: 1.15, pt: 1, pb: 0.6, gap: 0.8 }}>
+    <Stack direction="row" alignItems="center" sx={{ px: 1.15, pt: 1, pb: expanded ? 0.6 : 1, gap: 0.8 }}>
       <Box component="div" sx={{ width: 34, height: 34, borderRadius: "9px", flexShrink: 0, display: "grid", placeItems: "center",
         color: `${accent}.main`, bgcolor: theme => alpha(theme.palette[accent].main, 0.13) }}><Icon fontSize="small" /></Box>
       <Stack flex={1} minWidth={0} gap={0.1}>
