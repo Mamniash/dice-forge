@@ -305,9 +305,9 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const pending = gm && entry.trial && !entry.trial.applied && !action?.decision;
   const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
-  const outcome = decision === "applied" ? "Урон применён" : decision === "cancelled" ? "Урон отменён" : status;
+  const outcome = decision === "applied" ? "Урон применён" : status;
   const statusColor = outcome === "Промах" || outcome === "Провал" ? "error.main"
-    : outcome === "Урон" || decision === "cancelled" ? "text.primary" : "success.main";
+    : outcome === "Урон" ? "text.primary" : "success.main";
   async function resolve(apply: boolean) {
     setApplying(true);
     setError("");
@@ -321,12 +321,13 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
 
   return <Paper elevation={4} data-testid="result-card"
     className={`df-result-card ${arriving ? "df-card-arriving" : ""}`}
-    sx={{ width: compact ? "min(100%, 218px)" : "100%", opacity: decision === "cancelled" ? 0.6 : 1,
+    sx={{ width: compact ? "min(100%, 246px)" : "100%",
+      ...(decision === "cancelled" && { filter: "brightness(0.7)", "&:hover": { filter: "brightness(0.7)" } }),
       flexShrink: 0, borderRadius: "10px", border: "1px solid", borderColor: "divider",
       borderLeft: "4px solid", borderLeftColor: color, backgroundImage: "none",
       bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.075) : theme.palette.background.paper }}>
     <Stack direction="row" alignItems="center" gap={0.75} sx={{ px: 1, py: 0.65 }}>
-      <Stack flex={1} minWidth={0} gap={0.5} direction={compact ? "row" : "column"}
+      <Stack flex={1} minWidth={0} gap={compact ? 1.5 : 0.5} direction={compact ? "row" : "column"}
         alignItems={compact ? "center" : "stretch"} flexWrap={compact ? "wrap" : "nowrap"} useFlexGap>
         <Stack direction="row" alignItems="center" gap={0.55}>
           {scope && <LockOutlinedIcon titleAccess={scope} sx={{ fontSize: 13, color: "text.secondary" }} />}
@@ -339,17 +340,19 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
           {outcome && <Typography fontSize={13} fontWeight={700} color={statusColor}>{outcome}</Typography>}
           <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
-          {pending && <Stack direction="row" gap={0.5} sx={{ ml: 0.5 }}>
+          {pending && <Stack direction="row" gap={0.75} sx={{ ml: 0.75 }}>
             <Tooltip title="Применить урон"><span>
               <IconButton aria-label="Применить урон" size="small" disabled={applying} onClick={() => resolve(true)}
-                sx={{ color: "success.main", bgcolor: "action.hover", "&:hover": { bgcolor: "action.selected" } }}>
-                <CheckRoundedIcon sx={{ fontSize: 18 }} />
+                sx={{ width: 36, height: 36, color: "success.contrastText", bgcolor: "success.main",
+                  "&:hover": { bgcolor: "success.light" } }}>
+                <CheckRoundedIcon sx={{ fontSize: 23 }} />
               </IconButton>
             </span></Tooltip>
             <Tooltip title="Отмена"><span>
               <IconButton aria-label="Отмена" size="small" disabled={applying} onClick={() => resolve(false)}
-                sx={{ color: "text.secondary", "&:hover": { color: "error.main" } }}>
-                <CloseRoundedIcon sx={{ fontSize: 18 }} />
+                sx={{ width: 36, height: 36, color: "text.primary", bgcolor: "grey.600",
+                  "&:hover": { bgcolor: "error.main", color: "error.contrastText" } }}>
+                <CloseRoundedIcon sx={{ fontSize: 23 }} />
               </IconButton>
             </span></Tooltip>
           </Stack>}
