@@ -22,9 +22,10 @@ function SaveDice({ row }: { row: CombatRow }) {
         opacity: index === keptIndex ? 1 : 0.4, textDecoration: index === keptIndex ? "none" : "line-through",
       }}>{die}</Box>)}
     </Stack>
-    {row.modifier !== 0 && <Typography fontSize={12} fontWeight={600} color="text.secondary">
-      {row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`}
-    </Typography>}
+    <Typography fontSize={12} fontWeight={600} color="text.secondary"
+      sx={{ width: "2ch", textAlign: "left", whiteSpace: "nowrap" }}>
+      {row.modifier ? (row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`) : null}
+    </Typography>
   </div>;
 }
 

@@ -12,11 +12,11 @@ OBR.onReady(async () => {
     hidePaper: true,
     disablePointerEvents: true,
   });
-  // The dock opens the feed only when it is visible.
+  // The history keeps one anchored frame for both sizes.
   await OBR.popover.open({
     id: getPluginId("history-dock"),
-    url: "/results.html?view=dock",
-    width: 160,
+    url: "/results.html",
+    width: 116,
     height: 48,
     anchorElementId: "grid-button",
     anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },

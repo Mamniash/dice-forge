@@ -12,53 +12,54 @@ import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getPluginId } from "../plugin/getPluginId";
 import { HistoryGroup, HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history";
-import { useFrameSize } from "./useHostSize";
+import { useFrameSize, useHostSize } from "./useHostSize";
 import { confirmTrial } from "./trial";
 import { CombatResultCard } from "./CombatResultCard";
 import "./panelMotion.css";
 
-export const HISTORY_POPOVER_ID = getPluginId("results");
-export const FEED_WIDTH = 386;
+export const HISTORY_POPOVER_ID = getPluginId("history-dock");
+export const FEED_WIDTH = 369;
 export const DOCK_WIDTH = 112;
-export const DOCK_FRAME_WIDTH = 160;
+const DOCK_FRAME_WIDTH = DOCK_WIDTH + 4;
 export const DOCK_HEIGHT = 48;
 // The result list has 2 px of bottom padding; this leaves a matching gap above and below the dock.
 const FEED_OFFSET = 42;
 const FEED_HEIGHT = 400;
 const HISTORY_PAGE_SIZE = 12;
 
-/** A collapsed feed must have no host iframe: a transparent popover can intercept room input. */
-function useHistoryPopover(loaded: boolean, expanded: boolean) {
-  const desired = useRef(false);
-  const opened = useRef<{ width: number; height: number } | null>();
-  const operations = useRef(Promise.resolve());
+const setWidth = (width: number) => OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
+const setHeight = (height: number) => OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
+
+function useHistorySize(expanded: boolean, ready: boolean) {
+  const resize = useHostSize(setWidth, setHeight);
+  const height = useRef(FEED_HEIGHT + FEED_OFFSET);
+  const shrink = useCallback(() => resize(DOCK_FRAME_WIDTH, DOCK_HEIGHT), [resize]);
+
+  useLayoutEffect(() => {
+    if (expanded) {
+      resize(FEED_WIDTH, height.current);
+      return;
+    }
+    if (!ready || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      shrink();
+      return;
+    }
+    // A fallback for interrupted transitions, including background tabs.
+    const timer = window.setTimeout(shrink, 200);
+    return () => window.clearTimeout(timer);
+  }, [expanded, ready, resize, shrink]);
+
   useEffect(() => {
-    if (!loaded) return;
-    desired.current = expanded;
-    const current = () => desired.current === expanded;
-    operations.current = operations.current.catch(console.warn).then(async () => {
-      if (!current()) return;
-      if (expanded) {
-        const viewport = await OBR.viewport.getHeight().catch(() => 0);
-        if (!current()) return;
-        const limit = FEED_HEIGHT;
-        const width = FEED_WIDTH;
-        const height = (Number.isFinite(viewport) && viewport > 0 ? Math.min(limit, Math.max(120, viewport - 90)) : limit) + FEED_OFFSET;
-        if (!opened.current) {
-          await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width, height,
-            anchorElementId: "grid-button", anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
-            transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, disableClickAway: true, hidePaper: true, marginThreshold: 12 });
-        } else {
-          if (opened.current.width !== width) await OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
-          if (opened.current.height !== height) await OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
-        }
-        opened.current = { width, height };
-      } else if (opened.current !== null) {
-        if (opened.current || await OBR.popover.getWidth(HISTORY_POPOVER_ID) !== undefined) await OBR.popover.close(HISTORY_POPOVER_ID);
-        opened.current = null;
-      }
+    let disposed = false;
+    void OBR.viewport.getHeight().then(value => {
+      if (disposed || !Number.isFinite(value) || value <= 0) return;
+      height.current = Math.min(FEED_HEIGHT, Math.max(120, value - 90)) + FEED_OFFSET;
+      if (expanded) resize(FEED_WIDTH, height.current);
     }).catch(console.warn);
-  }, [loaded, expanded]);
+    return () => { disposed = true; };
+  }, [expanded, resize]);
+
+  return shrink;
 }
 
 type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; autoOpen: boolean };
@@ -117,27 +118,6 @@ function useHistoryView() {
   return { history, preference, updatePreference, loaded, gm, refresh: () => setHistory(readHistory(keys.current.history)) };
 }
 
-export function HistoryDock() {
-  const view = useHistoryView();
-  const { history, preference, updatePreference, loaded } = view;
-  const { expanded } = preference;
-  const entries = history.filter(entry => isRecent(entry, preference));
-  const newest = history[0]?.timestamp ?? 0;
-  useHistoryPopover(loaded, expanded);
-
-  useEffect(() => {
-    if (loaded && preference.autoOpen && entries.length && !expanded) {
-      updatePreference({ expanded: true, autoOpen: false, seen: newest });
-    }
-  }, [loaded, preference.autoOpen, entries.length, expanded, newest, updatePreference]);
-
-  useEffect(() => {
-    if (loaded && expanded && newest > preference.seen) updatePreference({ seen: newest });
-  }, [loaded, expanded, newest, preference.seen, updatePreference]);
-
-  return <HistoryDockControls {...view} />;
-}
-
 function HistoryDockControls({ history, preference, updatePreference, loaded }: ReturnType<typeof useHistoryView>) {
   const { expanded } = preference;
   const displayed = loaded && expanded;
@@ -176,7 +156,7 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
 
 export function ResultsPanel() {
   const view = useHistoryView();
-  const { history, preference, loaded } = view;
+  const { history, preference, loaded, updatePreference } = view;
   const { expanded, cleared } = preference;
   const [error, setError] = useState("");
   const list = useRef<HTMLDivElement>(null);
@@ -189,10 +169,22 @@ export function ResultsPanel() {
   const frame = useFrameSize();
   const feedHeight = Math.max(0, frame.height - FEED_OFFSET);
   const displayed = loaded && expanded;
-  const ready = displayed && frame.width >= 240 && feedHeight > 0;
+  const ready = frame.width >= FEED_WIDTH - 8 && frame.height > DOCK_HEIGHT;
+  const shrink = useHistorySize(displayed, ready);
+  const newest = history[0]?.timestamp ?? 0;
   const lastId = useRef<string>();
   const initialized = useRef(false);
   const [arriving, setArriving] = useState<string>();
+
+  useEffect(() => {
+    if (loaded && preference.autoOpen && allEntries.length && !expanded) {
+      updatePreference({ expanded: true, autoOpen: false, seen: newest });
+    }
+  }, [loaded, preference.autoOpen, allEntries.length, expanded, newest, updatePreference]);
+
+  useEffect(() => {
+    if (loaded && expanded && newest > preference.seen) updatePreference({ seen: newest });
+  }, [loaded, expanded, newest, preference.seen, updatePreference]);
 
   useEffect(() => {
     if (!expanded) setError("");
@@ -200,19 +192,20 @@ export function ResultsPanel() {
 
   useLayoutEffect(() => {
     if (!loaded) return;
-    if (initialized.current && newestId && lastId.current !== newestId) setArriving(newestId);
+    if (initialized.current && displayed && ready && newestId && lastId.current !== newestId) setArriving(newestId);
     initialized.current = true;
     lastId.current = newestId;
-  }, [loaded, newestId]);
+  }, [loaded, displayed, ready, newestId]);
 
   useLayoutEffect(() => {
-    if (!displayed) return;
+    if (!displayed || !ready) return;
     const element = list.current;
     if (!element) return;
     element.scrollTop = element.scrollHeight;
-  }, [displayed, newestId, newestCombat, cleared, frame.height, frame.width]);
+  }, [displayed, ready, newestId, newestCombat, cleared, frame.height, frame.width]);
 
   function loadOlder() {
+    if (!displayed || !ready) return;
     const element = list.current;
     if (!element || element.scrollTop > 30 || entries.length >= allEntries.length || beforePrepend.current) return;
     beforePrepend.current = { height: element.scrollHeight, top: element.scrollTop };
@@ -232,9 +225,12 @@ export function ResultsPanel() {
   }, []);
 
   return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 0, width: "100%", height: FEED_OFFSET }}>
-    <Box component="div" className={`df-history-sheet ${ready ? "df-history-visible" : ""}`} aria-hidden={!ready}
-      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: "100%", height: feedHeight, display: "flex", flexDirection: "column", pl: "23px" }}>
-      <SimpleBar className="df-history-scroll" autoHide={false} style={{ flex: 1, minHeight: 0, height: "100%" }}
+    <Box component="div" className={`df-history-sheet ${displayed && ready ? "df-history-visible" : ""}`} aria-hidden={!displayed || !ready}
+      sx={{ position: "absolute", right: 0, bottom: FEED_OFFSET, width: "100%", height: feedHeight, display: "flex", flexDirection: "column", pl: "6px" }}
+      onTransitionEnd={event => {
+        if (event.target === event.currentTarget && event.propertyName === "opacity" && !displayed) shrink();
+      }}>
+      <SimpleBar className="df-history-scroll" autoHide style={{ flex: 1, minHeight: 0, height: "100%" }}
         scrollableNodeProps={{ ref: list, onScroll: loadOlder, "data-testid": "roll-feed", style: { overflowAnchor: "none" } }}>
         <Stack alignItems="flex-end" sx={{ gap: "6px", flex: 1, justifyContent: "flex-end", py: "2px" }}>
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
@@ -246,8 +242,7 @@ export function ResultsPanel() {
       </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Box>
-    {/* The feed iframe is above the dock in Owlbear; its identically positioned controls
-        remain clickable until the feed closes. */}
+
     {loaded && <HistoryDockControls {...view} />}
   </Box>;
 }

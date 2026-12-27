@@ -70,20 +70,33 @@
   .df-slide-in, .df-menu-in, .df-feed-in { animation: none; }
 }
 
+.df-results, .df-results * {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .df-history-sheet {
+  opacity: 0;
+  transform: translateY(6px);
   visibility: hidden;
   pointer-events: none;
+  transition: opacity 150ms ease, transform 150ms ease, visibility 0s linear 150ms;
 }
 .df-history-sheet.df-history-visible {
+  opacity: 1;
+  transform: translateY(0);
   visibility: visible;
   pointer-events: auto;
+  transition-delay: 0s;
+}
+.df-history-sheet:not(.df-history-visible) .simplebar-track {
+  visibility: hidden !important;
 }
 .df-preset-tile img {
   transition: transform 160ms ease;
 }
 .df-preset-tile:hover img { transform: translateY(-2px) scale(1.06); }
 @media (prefers-reduced-motion: reduce) {
-  .df-preset-tile img { transition: none; }
+  .df-history-sheet, .df-preset-tile img { transition: none; }
 }
 
 .df-card-details {
