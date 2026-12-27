@@ -1,0 +1,118 @@
+import OBR, { isImage, type Image, type Item, type Vector2 } from "@owlbear-rodeo/sdk";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { healthChanges, replaceHealthNumber } from "./healthChanges";
+import "./healthOverlay.css";
+
+interface FloatingNumber {
+  id: number;
+  tokenId: string;
+  delta: number;
+  top: Vector2;
+}
+
+function imageTop(token: Image, dpi: number): Vector2 {
+  const factor = dpi / token.grid.dpi;
+  const { width, height } = token.image;
+  const { offset } = token.grid;
+  const dx = (width / 2 - offset.x) * factor * token.scale.x;
+  const dy = (height / 2 - offset.y) * factor * token.scale.y;
+  const radians = token.rotation * Math.PI / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const halfHeight = factor * (Math.abs(width * token.scale.x * sin) + Math.abs(height * token.scale.y * cos)) / 2;
+  return {
+    x: token.position.x + dx * cos - dy * sin,
+    y: token.position.y + dx * sin + dy * cos - halfHeight,
+  };
+}
+
+async function tokenTop(token: Item, dpi: number): Promise<Vector2> {
+  if (isImage(token) && token.grid.dpi > 0) return imageTop(token, dpi);
+  const bounds = await OBR.scene.items.getItemBounds([token.id]);
+  return { x: bounds.center.x, y: bounds.min.y };
+}
+
+export function HealthOverlay() {
+  const [numbers, setNumbers] = useState<FloatingNumber[]>([]);
+  const layer = useRef<HTMLDivElement>(null);
+  const active = numbers.length > 0;
+  useEffect(() => {
+    let generation = 0;
+    let sequence = 0;
+    let offItems: (() => void) | undefined;
+    function reset(ready: boolean) {
+      const scene = ++generation;
+      offItems?.();
+      setNumbers([]);
+      if (!ready) return;
+      let dpi = 0;
+      const grid = OBR.scene.grid.getDpi().then(value => { dpi = value; return value; });
+      let previous = new Map<string, number>();
+      let initialized = false;
+      const pending = new Map<string, number>();
+      function update(items: Item[]) {
+        if (scene !== generation) return;
+        const { current, changes } = healthChanges(previous, items);
+        previous = current;
+        initialized = true;
+        setNumbers(old => {
+          if (!old.length) return old;
+          return old.filter(entry => current.has(entry.tokenId)).map(entry => {
+            const token = items.find(item => item.id === entry.tokenId);
+            if (!token || !isImage(token) || !dpi || token.grid.dpi <= 0) return entry;
+            const top = imageTop(token, dpi);
+            return top.x === entry.top.x && top.y === entry.top.y ? entry : { ...entry, top };
+          });
+        });
+        for (const { token, delta } of changes) {
+          const id = ++sequence;
+          pending.set(token.id, id);
+          void grid.then(value => tokenTop(token, value)).then(top => {
+            if (scene !== generation || !previous.has(token.id) || pending.get(token.id) !== id) return;
+            pending.delete(token.id);
+            setNumbers(old => replaceHealthNumber(old, { id, tokenId: token.id, delta, top }));
+          }).catch(console.warn);
+        }
+      }
+      offItems = OBR.scene.items.onChange(update);
+      void OBR.scene.items.getItems().then(items => {
+        if (!initialized) update(items);
+      }).catch(console.warn);
+    }
+    const offReady = OBR.scene.onReadyChange(reset);
+    void OBR.scene.isReady().then(ready => { if (!generation) reset(ready); }).catch(console.warn);
+    return () => { generation++; offReady(); offItems?.(); };
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    let stopped = false;
+    let frame = 0;
+    // The browser runs each number's animation independently of these camera samples.
+    async function project() {
+      const [origin, scale] = await Promise.all([
+        OBR.viewport.transformPoint({ x: 0, y: 0 }), OBR.viewport.getScale(),
+      ]);
+      if (stopped || !layer.current) return;
+      const style = layer.current.style;
+      style.setProperty("--origin-x", origin.x + "px");
+      style.setProperty("--origin-y", origin.y + "px");
+      style.setProperty("--zoom", String(scale));
+      frame = requestAnimationFrame(() => void project().catch(console.warn));
+    }
+    void project().catch(console.warn);
+    return () => { stopped = true; cancelAnimationFrame(frame); };
+  }, [active]);
+
+  if (!active) return null;
+  return <div ref={layer} className="df-health-overlay" aria-hidden="true">
+    {numbers.map(({ id, top, delta }) => (
+      <div key={id} className="df-health-anchor" style={{ "--world-x": top.x + "px", "--world-y": top.y + "px" } as CSSProperties}>
+        <span className={delta < 0 ? "df-health-loss" : "df-health-gain"}
+          onAnimationEnd={() => setNumbers(old => old.filter(entry => entry.id !== id))}>
+          {delta < 0 ? "−" : "+"}{Math.abs(delta)}
+        </span>
+      </div>
+    ))}
+  </div>;
+}

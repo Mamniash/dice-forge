@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { healthChanges, healthMotion } from "../src/forge/healthChanges";
+import { healthChanges, replaceHealthNumber } from "../src/forge/healthChanges";
 import { forge, health } from "../src/forge/trialRules";
 
 function token(id: string, hp: unknown, temp = 0) {
@@ -33,13 +33,8 @@ test("Hidden, removed and newly initialized tokens do not replay old HP changes"
   assert.deepEqual(healthChanges(hidden.current, [token("a", 2), token("b", 1), token("c", 5)]).changes, []);
 });
 
-test("HP numbers travel in grid units on a fixed clock, with a final fade", () => {
-  for (const dpi of [100, 150, 200]) {
-    const halfway = healthMotion(750, dpi)!;
-    assert.equal(halfway.rise / dpi, 0.325);
-    assert.equal(halfway.opacity, 1);
-    assert.equal(healthMotion(750, dpi, true)!.rise, 0);
-    assert.ok(healthMotion(1350, dpi)!.opacity < 0.3);
-    assert.equal(healthMotion(1500, dpi), undefined);
-  }
+test("Healing replaces the previous damage on the same token only", () => {
+  const first = [{ tokenId: "a", delta: -7 }, { tokenId: "b", delta: -4 }];
+  const next = replaceHealthNumber(first, { tokenId: "a", delta: 3 });
+  assert.deepEqual(next, [{ tokenId: "b", delta: -4 }, { tokenId: "a", delta: 3 }]);
 });

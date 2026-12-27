@@ -1,0 +1,43 @@
+.df-health-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+}
+
+.df-health-overlay[style] { visibility: visible; }
+
+.df-health-anchor {
+  position: absolute;
+  left: calc(var(--origin-x) + var(--zoom) * var(--world-x));
+  top: calc(var(--origin-y) + var(--zoom) * var(--world-y));
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 700 30px/1.2 Roboto, sans-serif;
+  -webkit-text-stroke: 4px #151420;
+  paint-order: stroke fill;
+  text-shadow: 0 2px 6px #000b;
+}
+
+.df-health-anchor span {
+  display: block;
+  animation: df-health-rise 1.35s linear both;
+}
+
+.df-health-loss { color: #ff535e; }
+.df-health-gain { color: #56ef91; }
+
+@keyframes df-health-rise {
+  0% { opacity: 1; transform: translateY(-100%); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(calc(-100% - 52px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .df-health-anchor span { animation-name: df-health-fade; }
+  @keyframes df-health-fade {
+    0%, 60% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+}
