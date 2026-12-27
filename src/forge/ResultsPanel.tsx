@@ -17,7 +17,7 @@ import { confirmTrial } from "./trial";
 import { CombatResultCard } from "./CombatResultCard";
 import "./panelMotion.css";
 
-export const HISTORY_POPOVER_ID = getPluginId("history-dock");
+export const HISTORY_POPOVER_ID = getPluginId("history-feed");
 export const FEED_WIDTH = 369;
 export const DOCK_WIDTH = 112;
 const DOCK_FRAME_WIDTH = DOCK_WIDTH + 4;
@@ -118,101 +118,28 @@ function useHistoryView() {
   return { history, preference, updatePreference, loaded, gm, refresh: () => setHistory(readHistory(keys.current.history)) };
 }
 
-function HistoryDockControls({ history, preference, updatePreference, loaded }: ReturnType<typeof useHistoryView>) {
+export function HistoryDock() {
+  const { history, preference, updatePreference, loaded } = useHistoryView();
   const { expanded } = preference;
   const displayed = loaded && expanded;
-  const entries = history.filter(entry => isRecent(entry, preference));
   const newest = history[0]?.timestamp ?? 0;
-  const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
-
-  const toggleButton = useRef<HTMLButtonElement>(null);
-  const pointer = useRef<{ x: number; y: number }>();
-  const [hovered, setHovered] = useState(false);
-  const hoverFill = hovered ? "action.hover" : "transparent";
-  const [settled, setSettled] = useState(false);
-
-  useLayoutEffect(() => {
-    if (displayed) {
-      setSettled(false);
-      return;
-    }
-    const compact = window.matchMedia(`(max-width: ${DOCK_FRAME_WIDTH + 4}px) and (max-height: ${DOCK_HEIGHT + 2}px)`);
-    let paint = 0;
-    function settle() {
-      cancelAnimationFrame(paint);
-      if (!compact.matches) return;
-      // The first paint may still use the old anchor. Restore the button on the next one.
-      paint = requestAnimationFrame(() => {
-        paint = requestAnimationFrame(() => {
-          setSettled(true);
-        });
-      });
-    }
-    compact.addEventListener("change", settle);
-    settle();
-    return () => {
-      compact.removeEventListener("change", settle);
-      cancelAnimationFrame(paint);
-    };
-  }, [displayed]);
-
-  // Moving the iframe can emit pointerleave without any physical mouse movement.
-  // Screen coordinates stay stable across both the expansion and the collapse.
-  function trackPointer(event: React.PointerEvent<HTMLButtonElement>) {
-    if (event.pointerType === "touch") return;
-    pointer.current = { x: event.screenX, y: event.screenY };
-    setHovered(true);
-  }
-
-  function pointerMoved(event: PointerEvent | React.PointerEvent) {
-    return pointer.current?.x !== event.screenX || pointer.current.y !== event.screenY;
-  }
-
-  function leaveButton(event: React.PointerEvent<HTMLButtonElement>) {
-    if (!pointerMoved(event)) return;
-    setHovered(false);
-  }
-
-  useEffect(() => {
-    if (!hovered) return;
-    // After a synthetic leave, the next real movement may land elsewhere in the frame.
-    function checkPointer(event: PointerEvent) {
-      if (toggleButton.current?.contains(event.target as Node)) return;
-      if (pointerMoved(event)) setHovered(false);
-    }
-    window.addEventListener("pointermove", checkPointer, true);
-    return () => window.removeEventListener("pointermove", checkPointer, true);
-  }, [hovered]);
+  const unseen = history.filter(entry => isRecent(entry, preference) && entry.timestamp > preference.seen).length;
 
   function toggle() {
     updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
   }
 
-  function clearFeed() {
-    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false, autoOpen: true });
-  }
-
-  return <Box component="div" className="df-results" data-settling={!displayed && !settled} sx={{ position: "absolute", right: 0, bottom: 0, width: DOCK_FRAME_WIDTH, height: DOCK_HEIGHT }}>
-    <Stack direction="row" gap={0.65} sx={{ position: "absolute", right: 0, bottom: 4, width: "max-content", justifyContent: "flex-end" }}>
-      <Paper elevation={1} className={`df-dock-clear ${displayed ? "df-dock-clear-visible" : ""}`} aria-hidden={!displayed}
-        sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
-        <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
-          <IconButton aria-label="Очистить историю" disabled={!displayed || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "999px" }}><DeleteOutlineIcon /></IconButton>
-        </span></Tooltip>
-      </Paper>
-      <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
-        <Button ref={toggleButton} className="df-history-toggle" fullWidth disableRipple color="inherit" size="small" disabled={!loaded}
-          onPointerEnter={trackPointer} onPointerMove={trackPointer} onPointerLeave={leaveButton}
-          onPointerCancel={() => setHovered(false)} onClick={toggle} aria-expanded={displayed}
-          aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
-          sx={{ bgcolor: hoverFill, "&:hover": { bgcolor: hoverFill },
-            minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
-          <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
-          {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
-          <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
-        </Button>
-      </Paper>
-    </Stack>
+  return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 4 }}>
+    <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3, height: 36 }}>
+      <Button className="df-history-toggle" fullWidth disableRipple color="inherit" size="small" disabled={!loaded}
+        onClick={toggle} aria-expanded={displayed}
+        aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
+        sx={{ height: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
+        <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
+        {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
+        <ExpandLessIcon sx={{ fontSize: 17, transform: displayed ? "rotate(180deg)" : "none", transition: "transform 180ms ease" }} />
+      </Button>
+    </Paper>
   </Box>;
 }
 
@@ -279,6 +206,10 @@ export function ResultsPanel() {
     beforePrepend.current = undefined;
   }, [historyLimit]);
 
+  function clearFeed() {
+    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false, autoOpen: true });
+  }
+
   const replay = useCallback((entry: HistoryEntry) => {
     setError("");
     void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
@@ -311,7 +242,14 @@ export function ResultsPanel() {
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
     </Box>
 
-    {loaded && <HistoryDockControls {...view} />}
+    {loaded && ready && (
+      <Paper elevation={1} className={`df-dock-clear ${displayed ? "df-dock-clear-visible" : ""}`} aria-hidden={!displayed}
+        sx={{ position: "absolute", right: DOCK_WIDTH + 2, bottom: 4, borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
+        <Tooltip title="Очистить историю и свернуть" enterDelay={350} disableInteractive disableFocusListener><span>
+          <IconButton aria-label="Очистить историю" disabled={!displayed || !entries.length} onClick={clearFeed} size="small" sx={{ width: 43, height: 36, borderRadius: "999px" }}><DeleteOutlineIcon /></IconButton>
+        </span></Tooltip>
+      </Paper>
+    )}
   </Box>;
 }
 

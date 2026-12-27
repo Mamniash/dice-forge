@@ -12,10 +12,8 @@ OBR.onReady(async () => {
     hidePaper: true,
     disablePointerEvents: true,
   });
-  // The history keeps one anchored frame for both sizes.
-  await OBR.popover.open({
-    id: getPluginId("history-dock"),
-    url: "/results.html",
+  // Open the feed first so the fixed toggle stays above its bottom-right corner.
+  const historyAnchor = {
     width: 116,
     height: 48,
     anchorElementId: "grid-button",
@@ -24,5 +22,15 @@ OBR.onReady(async () => {
     disableClickAway: true,
     hidePaper: true,
     marginThreshold: 12,
+  } as const;
+  await OBR.popover.open({
+    ...historyAnchor,
+    id: getPluginId("history-feed"),
+    url: "/results.html",
+  });
+  await OBR.popover.open({
+    ...historyAnchor,
+    id: getPluginId("history-dock"),
+    url: "/results.html?view=dock",
   });
 });

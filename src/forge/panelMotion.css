@@ -77,13 +77,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 .df-results ::selection { background: transparent; }
-/* Keep the hover fill stable while the host moves the iframe. */
 .df-results button.df-history-toggle {
   transition: none;
-}
-
-@media (max-width: 120px), (max-height: 50px) {
-  .df-results[data-settling="true"] { opacity: 0; }
 }
 
 .df-history-sheet {
