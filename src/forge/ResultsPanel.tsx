@@ -126,7 +126,9 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
   const unseen = entries.filter(entry => entry.timestamp > preference.seen).length;
 
   const toggleButton = useRef<HTMLButtonElement>(null);
+  const pointer = useRef<{ x: number; y: number }>();
   const [hovered, setHovered] = useState(false);
+  const hoverFill = hovered ? "action.hover" : "transparent";
   const [settled, setSettled] = useState(false);
 
   useLayoutEffect(() => {
@@ -143,7 +145,6 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
       paint = requestAnimationFrame(() => {
         paint = requestAnimationFrame(() => {
           setSettled(true);
-          setHovered(Boolean(toggleButton.current?.matches(":hover")));
         });
       });
     }
@@ -154,6 +155,34 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
       cancelAnimationFrame(paint);
     };
   }, [displayed]);
+
+  // Moving the iframe can emit pointerleave without any physical mouse movement.
+  // Screen coordinates stay stable across both the expansion and the collapse.
+  function trackPointer(event: React.PointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === "touch") return;
+    pointer.current = { x: event.screenX, y: event.screenY };
+    setHovered(true);
+  }
+
+  function pointerMoved(event: PointerEvent | React.PointerEvent) {
+    return pointer.current?.x !== event.screenX || pointer.current.y !== event.screenY;
+  }
+
+  function leaveButton(event: React.PointerEvent<HTMLButtonElement>) {
+    if (!pointerMoved(event)) return;
+    setHovered(false);
+  }
+
+  useEffect(() => {
+    if (!hovered) return;
+    // After a synthetic leave, the next real movement may land elsewhere in the frame.
+    function checkPointer(event: PointerEvent) {
+      if (toggleButton.current?.contains(event.target as Node)) return;
+      if (pointerMoved(event)) setHovered(false);
+    }
+    window.addEventListener("pointermove", checkPointer, true);
+    return () => window.removeEventListener("pointermove", checkPointer, true);
+  }, [hovered]);
 
   function toggle() {
     updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
@@ -173,10 +202,10 @@ function HistoryDockControls({ history, preference, updatePreference, loaded }: 
       </Paper>
       <Paper elevation={1} sx={{ borderRadius: "999px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none", width: DOCK_WIDTH - 3 }}>
         <Button ref={toggleButton} className="df-history-toggle" fullWidth disableRipple color="inherit" size="small" disabled={!loaded}
-          onPointerEnter={() => setHovered(true)}
-          onPointerLeave={() => { if (displayed || settled) setHovered(false); }} onClick={toggle} aria-expanded={displayed}
+          onPointerEnter={trackPointer} onPointerMove={trackPointer} onPointerLeave={leaveButton}
+          onPointerCancel={() => setHovered(false)} onClick={toggle} aria-expanded={displayed}
           aria-label={displayed ? "Свернуть историю" : "Открыть историю"}
-          sx={{ bgcolor: hovered ? "action.hover" : "transparent", "&:hover": { bgcolor: "action.hover" },
+          sx={{ bgcolor: hoverFill, "&:hover": { bgcolor: hoverFill },
             minHeight: 36, textTransform: "none", justifyContent: "space-between", px: 0.85, gap: 0.45, borderRadius: "999px" }}>
           <Typography fontSize={12} fontWeight={650} sx={{ flex: 1, textAlign: "center" }}>История</Typography>
           {unseen > 0 && <Box component="div" sx={{ position: "absolute", top: -4, right: -2, fontSize: 10, bgcolor: "primary.main", color: "primary.contrastText", borderRadius: "7px", minWidth: 17, px: 0.35, textAlign: "center" }}>{unseen}</Box>}
