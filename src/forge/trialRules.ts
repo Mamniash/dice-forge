@@ -111,9 +111,12 @@ export function outcome(action: Action | Rule, natural: number, total: number, d
   const rule = typeof action === "string" ? legacyRule(action) : action;
   if (rule.save ? total >= rule.save.dc : natural === 1 || (natural !== 20 && total < defenseValue)) return;
   const critical = !rule.save && natural === 20;
-  return rule.damage.map(({ dice, sides, bonus }) =>
-    (critical ? dice * 2 : dice) + "d" + sides + (bonus > 0 ? "+" + bonus : bonus || "")
+  const rolled = rule.damage.map(({ dice, sides, bonus }) =>
+    dice + "d" + sides + (bonus > 0 ? "+" + bonus : bonus || "")
   ).join("+");
+  if (!critical) return rolled;
+  const maximum = rule.damage.reduce((sum, { dice, sides }) => sum + dice * sides, 0);
+  return rolled + "+" + maximum;
 }
 
 export function health(hp: number, temp: number, amount: number) {

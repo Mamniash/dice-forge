@@ -26,8 +26,8 @@ function SaveDice({ row }: { row: CombatRow }) {
   </Stack>;
 }
 
-export const CombatResultCard = memo(function CombatResultCard({ entry, arriving, busy, onReplay }: {
-  entry: HistoryEntry; arriving: boolean; busy: boolean; onReplay: (entry: HistoryEntry) => void;
+export const CombatResultCard = memo(function CombatResultCard({ entry, arriving, onReplay }: {
+  entry: HistoryEntry; arriving: boolean; onReplay: (entry: HistoryEntry) => void;
 }) {
   const combat = entry.combat!;
   const [expanded, setExpanded] = useState(true);
@@ -51,7 +51,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
         {saves && <Typography color="text.secondary" fontSize={11}>{entry.notation}</Typography>}
       </Stack>
       {entry.replay && <Tooltip title="Воспроизвести анимацию" enterDelay={350} disableInteractive>
-        <span><IconButton size="small" aria-label="Просмотреть прежний бросок" disabled={busy} onClick={() => onReplay(entry)}><PlayCircleOutlineIcon fontSize="small" /></IconButton></span>
+        <span><IconButton size="small" aria-label="Просмотреть прежний бросок" onClick={() => onReplay(entry)}><PlayCircleOutlineIcon fontSize="small" /></IconButton></span>
       </Tooltip>}
       <Tooltip title={expanded ? "Свернуть таблицу" : "Развернуть таблицу"} enterDelay={350} disableInteractive>
         <IconButton size="small" aria-label={expanded ? "Свернуть таблицу" : "Развернуть таблицу"} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>

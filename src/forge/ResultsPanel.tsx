@@ -6,13 +6,12 @@ import "simplebar-react/dist/simplebar.min.css";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
-import RefreshIcon from "@mui/icons-material/Refresh";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getPluginId } from "../plugin/getPluginId";
 import { HistoryGroup, HistoryEntry, historyKey, readHistory, REPLAY_CHANNEL } from "./history";
-import { submitRoll } from "./submitRoll";
-import type { RollResponse } from "./bridge";
 import { useFrameSize } from "./useHostSize";
 import { confirmTrial } from "./trial";
 import { CombatResultCard } from "./CombatResultCard";
@@ -27,7 +26,6 @@ export const DOCK_HEIGHT = 48;
 const FEED_OFFSET = 42;
 const FEED_HEIGHT = 400;
 const HISTORY_PAGE_SIZE = 24;
-const SOURCE = getPluginId("result-reroll");
 const HISTORY_TRANSITION_MS = 180;
 
 /** A collapsed feed must have no host iframe: a transparent popover can intercept room input. */
@@ -188,11 +186,8 @@ export function ResultsPanel() {
   const view = useHistoryView();
   const { history, preference, loaded } = view;
   const { expanded, cleared } = preference;
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const list = useRef<HTMLDivElement>(null);
-  const requestId = useRef<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
   const allEntries = history.filter(entry => isRecent(entry, preference));
   const [historyLimit, setHistoryLimit] = useState(HISTORY_PAGE_SIZE);
   const entries = allEntries.slice(0, historyLimit);
@@ -206,18 +201,6 @@ export function ResultsPanel() {
   const lastId = useRef<string>();
   const initialized = useRef(false);
   const [arriving, setArriving] = useState<string>();
-
-  useEffect(() => {
-    function done() { requestId.current = null; clearTimeout(timer.current); setBusy(false); }
-    const offResult = OBR.broadcast.onMessage(`${SOURCE}/roll-result`, ({ data }) => {
-      if ((data as RollResponse)?.rollId === requestId.current) done();
-    });
-    const offError = OBR.broadcast.onMessage(`${SOURCE}/roll-error`, ({ data }) => {
-      const result = data as { rollId?: string; error?: string };
-      if (result?.rollId === requestId.current) { setError(result.error || "Ошибка броска"); done(); }
-    });
-    return () => { offResult(); offError(); clearTimeout(timer.current); };
-  }, []);
 
   useEffect(() => {
     if (!expanded) setError("");
@@ -259,17 +242,6 @@ export function ResultsPanel() {
     beforePrepend.current = undefined;
   }, [historyLimit]);
 
-  const reroll = useCallback(async (entry: HistoryEntry) => {
-    if (busy) return;
-    setError(""); setBusy(true);
-    const id = crypto.randomUUID(); requestId.current = id;
-    try {
-      const role = await submitRoll(id, entry.notation, entry.target, SOURCE);
-      if (entry.target === "gm_only" && role !== "GM") { requestId.current = null; setBusy(false); return; }
-      if (requestId.current === id) timer.current = setTimeout(() => { requestId.current = null; setBusy(false); setError("Dice Forge не ответил"); }, 35000);
-    } catch (e) { requestId.current = null; setBusy(false); setError(e instanceof Error ? e.message : String(e)); }
-  }, [busy]);
-
   const replay = useCallback((entry: HistoryEntry) => {
     setError("");
     void OBR.broadcast.sendMessage(REPLAY_CHANNEL, { id: entry.id }, { destination: "LOCAL" }).catch(error => setError(String(error)));
@@ -284,8 +256,8 @@ export function ResultsPanel() {
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет записей"}</Typography>
           </Paper>}
-          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} busy={busy} /> :
-            <ResultCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} arriving={entry.id === arriving && entry.id === newestId} onReroll={reroll} onReplay={replay} busy={busy} />)}
+          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} /> :
+            <ResultCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} />)}
         </Stack>
       </SimpleBar>
       {error && <Alert severity="error" sx={{ py: 0 }}>{error}</Alert>}
@@ -311,28 +283,31 @@ function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total:
           color: kept && group.type === "d20" && value === 20 ? "success.main" :
             kept && group.type === "d20" && value === 1 ? "error.main" : "text.primary" }}>{value}</Box>)}
     </Box>)}
-    {extra !== 0 && !/[*/]/.test(notation ?? "") && <Typography component="span" fontSize={14} fontWeight={650}>
+    {extra !== 0 && !/[*/]/.test(notation ?? "") && <Typography component="span" fontSize={14} fontWeight={700}>
       {extra > 0 ? "+ " : "− "}{Math.abs(extra)}
     </Typography>}
   </Stack>;
 }
 
-const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onReroll, onReplay, busy }: {
+const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onReplay }: {
   entry: HistoryEntry; gm: boolean; refresh: () => void; arriving: boolean;
-  onReroll: (entry: HistoryEntry) => void; onReplay: (entry: HistoryEntry) => void; busy: boolean;
+  onReplay: (entry: HistoryEntry) => void;
 }) {
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState("");
   const color = entry.color && /^#[0-9a-f]{3,8}$/i.test(entry.color) ? entry.color : "primary.main";
   const scope = { everyone: "", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" }[entry.target];
-  const compact = !entry.actionTarget && entry.name.length <= 18 &&
-    (entry.groups?.reduce((count, group) => count + group.values.length, 0) ?? 0) <= 4;
+  const diceCount = entry.groups?.reduce((count, group) => count + group.values.length, 0) ?? 0;
+  const compact = !entry.actionTarget && entry.name.length <= 18 && diceCount <= 4;
   const action = entry.action;
   const damage = action?.damage;
   const total = String(damage?.total ?? entry.total);
   const pending = gm && entry.trial && !entry.trial.applied && !action?.decision;
   const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
+  const outcome = decision === "applied" ? "Урон применён" : decision === "cancelled" ? "Урон отменён" : status;
+  const statusColor = outcome === "Промах" || outcome === "Провал" ? "error.main"
+    : outcome === "Урон" || decision === "cancelled" ? "text.primary" : "success.main";
   async function resolve(apply: boolean) {
     setApplying(true);
     setError("");
@@ -346,37 +321,43 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
 
   return <Paper elevation={4} data-testid="result-card"
     className={`df-result-card ${arriving ? "df-card-arriving" : ""}`}
-    sx={{ width: compact ? "min(100%, 278px)" : "100%", flexShrink: 0, borderRadius: "10px", border: "1px solid", borderColor: "divider",
+    sx={{ width: compact ? "min(100%, 218px)" : "100%", opacity: decision === "cancelled" ? 0.6 : 1,
+      flexShrink: 0, borderRadius: "10px", border: "1px solid", borderColor: "divider",
       borderLeft: "4px solid", borderLeftColor: color, backgroundImage: "none",
       bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.075) : theme.palette.background.paper }}>
     <Stack direction="row" alignItems="center" gap={0.75} sx={{ px: 1, py: 0.65 }}>
-      <Stack flex={1} minWidth={0} gap={0.5}>
+      <Stack flex={1} minWidth={0} gap={0.5} direction={compact ? "row" : "column"}
+        alignItems={compact ? "center" : "stretch"} flexWrap={compact ? "wrap" : "nowrap"} useFlexGap>
         <Stack direction="row" alignItems="center" gap={0.55}>
           {scope && <LockOutlinedIcon titleAccess={scope} sx={{ fontSize: 13, color: "text.secondary" }} />}
-          <Typography fontSize={13} fontWeight={750} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>
+          <Typography fontSize={13} fontWeight={700} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>
             {entry.name}
             {entry.actionTarget && <> → {entry.actionTarget}</>}
           </Typography>
         </Stack>
         <Stack direction="row" alignItems="center" gap={0.6} flexWrap="wrap" useFlexGap>
-          {status && <Typography fontSize={12} fontWeight={700}
-            color={status === "Урон" ? "text.secondary" : ["Промах", "Провал", "Ошибка броска урона"].includes(status) ? "error.main" : "success.main"}>{status}</Typography>}
+          {outcome && <Typography fontSize={13} fontWeight={700} color={statusColor}>{outcome}</Typography>}
           <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
+          {pending && <Stack direction="row" gap={0.5} sx={{ ml: 0.5 }}>
+            <Tooltip title="Применить урон"><span>
+              <IconButton aria-label="Применить урон" size="small" disabled={applying} onClick={() => resolve(true)}
+                sx={{ color: "success.main", bgcolor: "action.hover", "&:hover": { bgcolor: "action.selected" } }}>
+                <CheckRoundedIcon sx={{ fontSize: 18 }} />
+              </IconButton>
+            </span></Tooltip>
+            <Tooltip title="Отмена"><span>
+              <IconButton aria-label="Отмена" size="small" disabled={applying} onClick={() => resolve(false)}
+                sx={{ color: "text.secondary", "&:hover": { color: "error.main" } }}>
+                <CloseRoundedIcon sx={{ fontSize: 18 }} />
+              </IconButton>
+            </span></Tooltip>
+          </Stack>}
         </Stack>
         {damage && <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.6} alignItems="center">
-          <Typography fontSize={12} fontWeight={650} color="text.secondary">Урон</Typography>
+          <Typography fontSize={13} fontWeight={700} color="text.primary">Урон</Typography>
           <RollDice groups={damage.groups} total={damage.total} />
         </Stack>}
-        {pending && <Stack direction="row" gap={0.6}>
-          <Button size="small" variant="contained" disabled={applying} onClick={() => resolve(true)}
-            sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Применить {damage?.total ?? entry.total}</Button>
-          <Button size="small" disabled={applying} onClick={() => resolve(false)}
-            sx={{ textTransform: "none", py: 0.25, minWidth: 0 }}>Отмена</Button>
-        </Stack>}
-        {decision && <Typography fontSize={12} color={decision === "applied" ? "success.main" : "text.secondary"}>
-          {decision === "applied" ? "Урон применён" : "Урон отменён"}
-        </Typography>}
         {(action?.reminder || (!action && entry.trial && entry.notation)) && <Typography fontSize={11} color="text.secondary">
           {action?.reminder ?? entry.notation}
         </Typography>}
@@ -389,13 +370,8 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         }}>
           <span style={{ fontSize: total.length > 3 ? 72 / total.length : undefined }}>{total}</span>
         </Typography>
-        {!entry.actionTarget ? <Tooltip title="Повторить бросок"><span>
-          <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}>
-            <RefreshIcon sx={{ fontSize: 18 }} />
-          </IconButton>
-        </span></Tooltip> : <span aria-hidden="true" style={{ width: 28 }} />}
         <Tooltip title="Воспроизвести анимацию"><span>
-          <IconButton size="small" aria-label="Воспроизвести анимацию" disabled={busy || !entry.replay} onClick={() => onReplay(entry)}>
+          <IconButton size="small" aria-label="Воспроизвести анимацию" disabled={!entry.replay} onClick={() => onReplay(entry)}>
             <PlayCircleOutlineIcon sx={{ fontSize: 18 }} />
           </IconButton>
         </span></Tooltip>

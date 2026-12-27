@@ -19,7 +19,7 @@ test("AC, natural rolls and poison saves", () => {
   assert.equal(defense("hammer", { [forge + "Z007"]: "16" }), 16);
   assert.equal(outcome("hammer", 9, 16, 16), "1d8+4");
   assert.equal(outcome("hammer", 1, 8, 8), undefined);
-  assert.equal(outcome("hammer", 20, 27, 30), "2d8+4");
+  assert.equal(outcome("hammer", 20, 27, 30), "1d8+4+8");
   assert.equal(defense("spray", { [forge + "Z025"]: "+5", [forge + "Z019"]: 14 }), 5);
   assert.equal(defense("spray", { [forge + "Z019"]: 9 }), -1);
   assert.equal(outcome("spray", 12, 17, 5), undefined);
@@ -28,13 +28,13 @@ test("AC, natural rolls and poison saves", () => {
   assert.deepEqual(health(10, 4, 3), { hp: 10, temp: 1 });
 });
 
-test("Distinct weapon and cantrip marks retain bonuses and double only dice on a critical", () => {
+test("Distinct weapon and cantrip marks retain bonuses and add maximum dice values on a critical", () => {
   for (const [mark, action, damage, critical] of [
-    ["+7-0", "club", "1d4+4", "2d4+4"],
-    ["+9+0", "firebolt", "2d10", "4d10"],
-    ["+9-0", "grasp", "2d8", "4d8"],
-    ["+5+0", "crossbow", "1d8+2", "2d8+2"],
-    ["+5-0", "dagger", "1d4+2", "2d4+2"],
+    ["+7-0", "club", "1d4+4", "1d4+4+4"],
+    ["+9+0", "firebolt", "2d10", "2d10+20"],
+    ["+9-0", "grasp", "2d8", "2d8+16"],
+    ["+5+0", "crossbow", "1d8+2", "1d8+2+8"],
+    ["+5-0", "dagger", "1d4+2", "1d4+2+4"],
   ] as const) {
     for (const dice of ["1d20", "2d20kl1", "2d20kh1"]) {
       assert.equal(trialAction(dice + mark), action);
@@ -83,12 +83,12 @@ test("Self-contained formulas work independently of actor and preserve attack an
   for (const formula of ["1d20{1d8+4}+7", "2d20kh1{1d8+4}+7", "2d20kl1{1d8+4}+7"]) {
     const rule = actionRule("Любой персонаж", formula)!;
     assert.equal(outcome(rule, 9, 16, 16), "1d8+4");
-    assert.equal(outcome(rule, 20, 27, 30), "2d8+4");
+    assert.equal(outcome(rule, 20, 27, 30), "1d8+4+8");
     assert.equal(outcome(rule, 1, 8, 8), undefined);
     assert.ok(parseNotation(formula).physical.every(die => die.type === "D20"));
   }
   const changed = actionRule("Переименованный герой", "1d20{2d6+3+1d4}+8")!;
-  assert.equal(outcome(changed, 20, 28, 16), "4d6+3+2d4");
+  assert.equal(outcome(changed, 20, 28, 16), "2d6+3+1d4+16");
   assert.equal(actionRule("Гон", "1d20+9"), undefined);
   assert.equal(actionRule("Гон", "1d20{A02}+9")?.name, "Шокирующее прикосновение");
 });
@@ -104,4 +104,14 @@ test("Inline saves read the target's modifier and use the written DC", () => {
   for (const bad of ["1d20{0d8}+7", "1d20{1d8++4}+7", "1d20{ТЕЛ-17:2d12}+3", "1d20{ТЕЛ-0:2d12}"]) {
     assert.throws(() => actionRule("Монстр", bad));
   }
+});
+
+test("A critical fire bolt rolls two dice and adds the maximum of the second set", () => {
+  const rule = actionRule("Гон", "1d20{2d10}+9")!;
+  const plan = parseNotation(outcome(rule, 20, 29, 15)!);
+  assert.deepEqual(plan.physical.map(die => die.type), ["D10", "D10"]);
+  const faces = Object.fromEntries(plan.physical.map((die, index) => [die.id, [6, 9][index]]));
+  assert.equal(evaluateNotation(plan, "critical", faces).totalValue, 35);
+  assert.equal(outcome(rule, 19, 28, 15), "2d10");
+  assert.equal(outcome("spray", 20, 15, -5), "2d12");
 });
