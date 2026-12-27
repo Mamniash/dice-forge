@@ -71,15 +71,10 @@
 }
 
 .df-history-sheet {
-  opacity: 0;
-  transform: translateY(8px);
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 160ms ease, transform 180ms cubic-bezier(.2,.8,.2,1), visibility 180ms;
 }
 .df-history-sheet.df-history-visible {
-  opacity: 1;
-  transform: translateY(0);
   visibility: visible;
   pointer-events: auto;
 }
@@ -88,7 +83,7 @@
 }
 .df-preset-tile:hover img { transform: translateY(-2px) scale(1.06); }
 @media (prefers-reduced-motion: reduce) {
-  .df-history-sheet, .df-preset-tile img { transition: none; }
+  .df-preset-tile img { transition: none; }
 }
 
 .df-card-details {
@@ -167,11 +162,10 @@
 }
 .df-combat-table-scroll .simplebar-scrollbar.simplebar-visible:before { opacity: 0.42; }
 .df-save-dice {
-  display: grid;
-  grid-template-columns: max-content 22px;
+  display: flex;
   justify-content: center;
   align-items: center;
-  column-gap: 4px;
+  gap: 4px;
 }
 .df-combat-table tbody tr { transition: background-color 120ms ease; }
 @media (prefers-reduced-motion: reduce) { .df-combat-arriving { animation: none; } }

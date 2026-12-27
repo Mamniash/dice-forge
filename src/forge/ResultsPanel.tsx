@@ -25,8 +25,7 @@ export const DOCK_HEIGHT = 48;
 // The result list has 2 px of bottom padding; this leaves a matching gap above and below the dock.
 const FEED_OFFSET = 42;
 const FEED_HEIGHT = 400;
-const HISTORY_PAGE_SIZE = 24;
-const HISTORY_TRANSITION_MS = 180;
+const HISTORY_PAGE_SIZE = 12;
 
 /** A collapsed feed must have no host iframe: a transparent popover can intercept room input. */
 function useHistoryPopover(loaded: boolean, expanded: boolean) {
@@ -37,35 +36,28 @@ function useHistoryPopover(loaded: boolean, expanded: boolean) {
     if (!loaded) return;
     desired.current = expanded;
     const current = () => desired.current === expanded;
-    function sync() {
-      operations.current = operations.current.catch(console.warn).then(async () => {
+    operations.current = operations.current.catch(console.warn).then(async () => {
+      if (!current()) return;
+      if (expanded) {
+        const viewport = await OBR.viewport.getHeight().catch(() => 0);
         if (!current()) return;
-        if (expanded) {
-          const viewport = await OBR.viewport.getHeight().catch(() => 0);
-          if (!current()) return;
-          const limit = FEED_HEIGHT;
-          const width = FEED_WIDTH;
-          const height = (Number.isFinite(viewport) && viewport > 0 ? Math.min(limit, Math.max(120, viewport - 90)) : limit) + FEED_OFFSET;
-          if (!opened.current) {
-            await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width, height,
-              anchorElementId: "grid-button", anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
-              transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, disableClickAway: true, hidePaper: true, marginThreshold: 12 });
-          } else {
-            if (opened.current.width !== width) await OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
-            if (opened.current.height !== height) await OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
-          }
-          opened.current = { width, height };
-        } else if (opened.current !== null) {
-          if (opened.current || await OBR.popover.getWidth(HISTORY_POPOVER_ID) !== undefined) await OBR.popover.close(HISTORY_POPOVER_ID);
-          opened.current = null;
+        const limit = FEED_HEIGHT;
+        const width = FEED_WIDTH;
+        const height = (Number.isFinite(viewport) && viewport > 0 ? Math.min(limit, Math.max(120, viewport - 90)) : limit) + FEED_OFFSET;
+        if (!opened.current) {
+          await OBR.popover.open({ id: HISTORY_POPOVER_ID, url: "/results.html", width, height,
+            anchorElementId: "grid-button", anchorOrigin: { horizontal: "RIGHT", vertical: "TOP" },
+            transformOrigin: { horizontal: "RIGHT", vertical: "BOTTOM" }, disableClickAway: true, hidePaper: true, marginThreshold: 12 });
+        } else {
+          if (opened.current.width !== width) await OBR.popover.setWidth(HISTORY_POPOVER_ID, width);
+          if (opened.current.height !== height) await OBR.popover.setHeight(HISTORY_POPOVER_ID, height);
         }
-      }).catch(console.warn);
-    }
-    if (expanded) sync();
-    else {
-      const timer = window.setTimeout(sync, HISTORY_TRANSITION_MS);
-      return () => window.clearTimeout(timer);
-    }
+        opened.current = { width, height };
+      } else if (opened.current !== null) {
+        if (opened.current || await OBR.popover.getWidth(HISTORY_POPOVER_ID) !== undefined) await OBR.popover.close(HISTORY_POPOVER_ID);
+        opened.current = null;
+      }
+    }).catch(console.warn);
   }, [loaded, expanded]);
 }
 
@@ -217,15 +209,7 @@ export function ResultsPanel() {
     if (!displayed) return;
     const element = list.current;
     if (!element) return;
-    let animation = 0;
-    const started = performance.now();
-    // Anchor the latest result at the bottom while the preceding card shrinks.
-    const follow = () => {
-      element.scrollTop = element.scrollHeight;
-      if (performance.now() - started < 300) animation = requestAnimationFrame(follow);
-    };
-    follow();
-    return () => cancelAnimationFrame(animation);
+    element.scrollTop = element.scrollHeight;
   }, [displayed, newestId, newestCombat, cleared, frame.height, frame.width]);
 
   function loadOlder() {
@@ -341,20 +325,16 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
           <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
           {pending && <Stack direction="row" gap={0.75} sx={{ ml: 0.75 }}>
-            <Tooltip title="Применить урон"><span>
-              <IconButton aria-label="Применить урон" size="small" disabled={applying} onClick={() => resolve(true)}
-                sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "success.dark",
-                  "&:hover": { bgcolor: "success.main", filter: "brightness(1.15)" } }}>
-                <CheckRoundedIcon sx={{ fontSize: 23 }} />
-              </IconButton>
-            </span></Tooltip>
-            <Tooltip title="Отмена"><span>
-              <IconButton aria-label="Отмена" size="small" disabled={applying} onClick={() => resolve(false)}
-                sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "error.dark",
-                  "&:hover": { bgcolor: "error.main", filter: "brightness(1.15)" } }}>
-                <CloseRoundedIcon sx={{ fontSize: 23 }} />
-              </IconButton>
-            </span></Tooltip>
+            <IconButton aria-label="Применить урон" size="small" disabled={applying} onClick={() => resolve(true)}
+              sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "success.dark",
+                "&:hover": { bgcolor: "success.main", filter: "brightness(1.15)" } }}>
+              <CheckRoundedIcon sx={{ fontSize: 23 }} />
+            </IconButton>
+            <IconButton aria-label="Отмена" size="small" disabled={applying} onClick={() => resolve(false)}
+              sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "error.dark",
+                "&:hover": { bgcolor: "error.main", filter: "brightness(1.15)" } }}>
+              <CloseRoundedIcon sx={{ fontSize: 23 }} />
+            </IconButton>
           </Stack>}
         </Stack>
         {damage && <Stack direction="row" flexWrap="wrap" useFlexGap gap={0.6} alignItems="center">

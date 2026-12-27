@@ -22,9 +22,9 @@ function SaveDice({ row }: { row: CombatRow }) {
         opacity: index === keptIndex ? 1 : 0.4, textDecoration: index === keptIndex ? "none" : "line-through",
       }}>{die}</Box>)}
     </Stack>
-    <Typography fontSize={12} fontWeight={600} color="text.secondary" textAlign="left">
-      {row.modifier ? (row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`) : null}
-    </Typography>
+    {row.modifier !== 0 && <Typography fontSize={12} fontWeight={600} color="text.secondary">
+      {row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`}
+    </Typography>}
   </div>;
 }
 
@@ -66,7 +66,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
         <Box component="div" sx={{ mx: 1.15, mb: 1.1, border: "1px solid", borderColor: "divider", borderRadius: "8px", overflow: "hidden",
           "& .df-combat-table": {
               width: "100%", borderCollapse: "collapse", tableLayout: "fixed", fontVariantNumeric: "tabular-nums",
-              "& th": { fontSize: 11, fontWeight: 600, color: "text.secondary", px: 0.7, py: 0.8, position: "sticky", top: 0, zIndex: 1, bgcolor: "background.paper", textAlign: "center" },
+              "& th": { fontSize: 11, fontWeight: 600, color: "text.secondary", px: 0.65, py: 0.8, position: "sticky", top: 0, zIndex: 1, bgcolor: "background.paper", textAlign: "center" },
               "& td": { px: 0.65, py: 0.8, borderTop: "1px solid", borderColor: "divider", textAlign: "center", fontSize: 13 },
               "& th:first-of-type, & td:first-of-type": { textAlign: "left", pl: 1 },
               "& tbody tr:hover": { bgcolor: "action.hover" },
