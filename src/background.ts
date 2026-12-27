@@ -1,9 +1,15 @@
+import { registerPause, showPlayerPause } from "./forge/pause";
 import { clearLegacyHealthNumbers } from "./forge/healthNumbers";
 import { registerTargetTool } from "./forge/targetTool";
 import OBR from "@owlbear-rodeo/sdk";
 import { getPluginId } from "./plugin/getPluginId";
 
 OBR.onReady(async () => {
+  if (new URLSearchParams(location.search).get("view") === "pause") {
+    showPlayerPause();
+    return;
+  }
+  registerPause();
   clearLegacyHealthNumbers();
   void registerTargetTool().catch(console.error);
   OBR.modal.open({

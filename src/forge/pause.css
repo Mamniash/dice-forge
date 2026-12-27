@@ -1,0 +1,51 @@
+body.df-paused {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+}
+
+.df-pause {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.df-paused .df-pause {
+  background: radial-gradient(ellipse, #13152912 30%, #10122552);
+  pointer-events: auto;
+  cursor: default;
+}
+
+.df-pause-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-radius: 30px;
+  background: #222639e8;
+  color: #fff;
+  box-shadow: 0 3px 14px #0004;
+  font: 600 18px/1.25 Roboto, system-ui, sans-serif;
+}
+
+.df-pause-label::before {
+  content: "";
+  width: 14px;
+  height: 18px;
+  border-inline: 5px solid #bb99ff;
+  box-sizing: border-box;
+}
+
+.df-pause-gm {
+  align-items: start;
+  padding-top: 16px;
+}
+
+.df-pause-gm .df-pause-label {
+  padding: 8px 14px;
+  font-size: 14px;
+}
