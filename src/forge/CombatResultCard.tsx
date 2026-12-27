@@ -16,9 +16,9 @@ function SaveDice({ row }: { row: CombatRow }) {
   const keptIndex = row.dice.indexOf(row.total - row.modifier);
   return <div className="df-save-dice">
     <Stack direction="row" alignItems="center" gap={0.45} justifyContent="center" useFlexGap>
-      {row.dice.map((die, index) => <Box component="span" key={index} sx={{
+      {row.dice.map((die, index) => <Box component="span" key={index} className="df-history-die" data-die="d20" sx={{
         minWidth: 22, height: 23, px: 0.4, display: "inline-flex", alignItems: "center", justifyContent: "center",
-        borderRadius: "5px", bgcolor: "action.selected", fontSize: 13, fontWeight: 700,
+        bgcolor: "action.selected", fontSize: 13, fontWeight: 700,
         opacity: index === keptIndex ? 1 : 0.4, textDecoration: index === keptIndex ? "none" : "line-through",
       }}>{die}</Box>)}
     </Stack>
@@ -32,8 +32,8 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
   entry: HistoryEntry; arriving: boolean; onReplay: (entry: HistoryEntry) => void;
 }) {
   const combat = entry.combat!;
-  const [expanded, setExpanded] = useState(true);
   const saves = combat.kind === "saves";
+  const [expanded, setExpanded] = useState(saves);
   const undo = combat.kind === "undo";
   const Icon = saves ? ShieldOutlinedIcon : undo ? UndoIcon : BoltOutlinedIcon;
   const accent = saves ? "primary" : undo ? "success" : "error";

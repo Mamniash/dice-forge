@@ -343,15 +343,15 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
           {pending && <Stack direction="row" gap={0.75} sx={{ ml: 0.75 }}>
             <Tooltip title="Применить урон"><span>
               <IconButton aria-label="Применить урон" size="small" disabled={applying} onClick={() => resolve(true)}
-                sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "success.light",
-                  "&:hover": { bgcolor: "success.dark", color: "#fff" } }}>
+                sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "success.dark",
+                  "&:hover": { bgcolor: "success.main", filter: "brightness(1.15)" } }}>
                 <CheckRoundedIcon sx={{ fontSize: 23 }} />
               </IconButton>
             </span></Tooltip>
             <Tooltip title="Отмена"><span>
               <IconButton aria-label="Отмена" size="small" disabled={applying} onClick={() => resolve(false)}
-                sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "error.light",
-                  "&:hover": { bgcolor: "error.dark", color: "#fff" } }}>
+                sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "error.dark",
+                  "&:hover": { bgcolor: "error.main", filter: "brightness(1.15)" } }}>
                 <CloseRoundedIcon sx={{ fontSize: 23 }} />
               </IconButton>
             </span></Tooltip>

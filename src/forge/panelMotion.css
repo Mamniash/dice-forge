@@ -168,10 +168,10 @@
 .df-combat-table-scroll .simplebar-scrollbar.simplebar-visible:before { opacity: 0.42; }
 .df-save-dice {
   display: grid;
-  grid-template-columns: 1fr 26px;
+  grid-template-columns: max-content 22px;
+  justify-content: center;
   align-items: center;
   column-gap: 4px;
-  padding-left: 12px;
 }
 .df-combat-table tbody tr { transition: background-color 120ms ease; }
 @media (prefers-reduced-motion: reduce) { .df-combat-arriving { animation: none; } }
