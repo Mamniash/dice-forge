@@ -62,14 +62,14 @@ function useHistorySize(expanded: boolean, frame: { width: number; height: numbe
   return { shrink, ready, feedHeight: height - FEED_OFFSET };
 }
 
-type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number; autoOpen: boolean };
-const defaultPreference: HistoryPreference = { expanded: false, cleared: 0, seen: 0, autoOpen: true };
+type HistoryPreference = { expanded: boolean; cleared: number; clearedIds?: string[]; seen: number };
+const defaultPreference: HistoryPreference = { expanded: false, cleared: 0, seen: 0 };
 
 function readPreference(key: string): HistoryPreference {
   try {
     const data = JSON.parse(localStorage.getItem(key) || "{}");
     return { expanded: data.expanded === true, cleared: Number(data.cleared) || 0,
-      seen: Number(data.seen) || 0, autoOpen: data.autoOpen === true || data.expanded === undefined,
+      seen: Number(data.seen) || 0,
       clearedIds: Array.isArray(data.clearedIds) ? data.clearedIds.filter((id: unknown) => typeof id === "string") : undefined };
   } catch { return defaultPreference; }
 }
@@ -126,7 +126,7 @@ export function HistoryDock() {
   const unseen = history.filter(entry => isRecent(entry, preference) && entry.timestamp > preference.seen).length;
 
   function toggle() {
-    updatePreference({ expanded: !expanded, seen: newest, autoOpen: false });
+    updatePreference({ expanded: !expanded, seen: newest });
   }
 
   return <Box component="div" className="df-results" sx={{ position: "absolute", right: 0, bottom: 4 }}>
@@ -162,12 +162,6 @@ export function ResultsPanel() {
   const lastId = useRef<string>();
   const initialized = useRef(false);
   const [arriving, setArriving] = useState<string>();
-
-  useEffect(() => {
-    if (loaded && preference.autoOpen && allEntries.length && !expanded) {
-      updatePreference({ expanded: true, autoOpen: false, seen: newest });
-    }
-  }, [loaded, preference.autoOpen, allEntries.length, expanded, newest, updatePreference]);
 
   useEffect(() => {
     if (loaded && expanded && newest > preference.seen) updatePreference({ seen: newest });
@@ -207,7 +201,7 @@ export function ResultsPanel() {
   }, [historyLimit]);
 
   function clearFeed() {
-    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false, autoOpen: true });
+    updatePreference({ cleared: Date.now(), clearedIds: history.map(entry => entry.id), seen: newest, expanded: false });
   }
 
   const replay = useCallback((entry: HistoryEntry) => {
