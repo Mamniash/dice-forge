@@ -303,9 +303,10 @@ function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total:
     {groups.map((group, index) => <Box key={index} component="span" sx={{ display: "contents" }}>
       {group.negative && <Typography fontSize={13}>−</Typography>}
       {group.values.map(([value, kept], position) => <Box component="span" key={position}
-        title={group.type} sx={{ minWidth: 24, height: 24, px: 0.45,
-          display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "5px",
-          fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", bgcolor: "action.selected",
+        title={group.type} data-die={group.type} className="df-history-die"
+        sx={{ width: 26, height: 26,
+          display: "inline-flex", alignItems: "center", justifyContent: "center",
+          fontSize: group.type === "d100" ? 11 : 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", bgcolor: "action.selected",
           opacity: kept ? 1 : 0.45, textDecoration: kept ? "none" : "line-through",
           color: kept && group.type === "d20" && value === 20 ? "success.main" :
             kept && group.type === "d20" && value === 1 ? "error.main" : "text.primary" }}>{value}</Box>)}
@@ -324,9 +325,11 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const [error, setError] = useState("");
   const color = entry.color && /^#[0-9a-f]{3,8}$/i.test(entry.color) ? entry.color : "primary.main";
   const scope = { everyone: "", self: "Только я", dm: "Я и мастер", gm_only: "Только мастер" }[entry.target];
-  const timestamp = new Date(entry.timestamp).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const compact = !entry.actionTarget && entry.name.length <= 18 &&
+    (entry.groups?.reduce((count, group) => count + group.values.length, 0) ?? 0) <= 4;
   const action = entry.action;
   const damage = action?.damage;
+  const total = String(damage?.total ?? entry.total);
   const pending = gm && entry.trial && !entry.trial.applied && !action?.decision;
   const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
@@ -343,10 +346,10 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
 
   return <Paper elevation={4} data-testid="result-card"
     className={`df-result-card ${arriving ? "df-card-arriving" : ""}`}
-    sx={{ width: "100%", flexShrink: 0, borderRadius: "10px", border: "1px solid", borderColor: "divider",
+    sx={{ width: compact ? "min(100%, 278px)" : "100%", flexShrink: 0, borderRadius: "10px", border: "1px solid", borderColor: "divider",
       borderLeft: "4px solid", borderLeftColor: color, backgroundImage: "none",
       bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.075) : theme.palette.background.paper }}>
-    <Stack direction="row" alignItems="center" gap={1} sx={{ px: 1.15, py: 0.85 }}>
+    <Stack direction="row" alignItems="center" gap={0.75} sx={{ px: 1, py: 0.65 }}>
       <Stack flex={1} minWidth={0} gap={0.5}>
         <Stack direction="row" alignItems="center" gap={0.55}>
           {scope && <LockOutlinedIcon titleAccess={scope} sx={{ fontSize: 13, color: "text.secondary" }} />}
@@ -354,7 +357,6 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
             <Box component="span" sx={{ color }}>{entry.name}</Box>
             {entry.actionTarget && <> → {entry.actionTarget}</>}
           </Typography>
-          <Typography color="text.secondary" fontSize={10} noWrap sx={{ ml: "auto" }}>{timestamp}</Typography>
         </Stack>
         <Stack direction="row" alignItems="center" gap={0.6} flexWrap="wrap" useFlexGap>
           {status && <Typography fontSize={12} fontWeight={700}
@@ -381,14 +383,17 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         {error && <Typography fontSize={12} color="error.main">{error}</Typography>}
       </Stack>
       <Stack direction="row" alignItems="center" gap={0.25} sx={{ flexShrink: 0, borderLeft: "1px solid", borderColor: "divider", pl: 0.9 }}>
-        <Typography color="primary.main" fontWeight={800} sx={{ fontSize: 24, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
-          {damage?.total ?? entry.total}
+        <Typography color="primary.main" fontWeight={800} sx={{
+          fontSize: 24, lineHeight: 1, fontVariantNumeric: "tabular-nums", textAlign: "right",
+          width: "3ch", whiteSpace: "nowrap",
+        }}>
+          <span style={{ fontSize: total.length > 3 ? 72 / total.length : undefined }}>{total}</span>
         </Typography>
-        {!entry.actionTarget && <Tooltip title="Повторить бросок"><span>
+        {!entry.actionTarget ? <Tooltip title="Повторить бросок"><span>
           <IconButton size="small" aria-label="Повторить бросок" disabled={busy} onClick={() => onReroll(entry)}>
             <RefreshIcon sx={{ fontSize: 18 }} />
           </IconButton>
-        </span></Tooltip>}
+        </span></Tooltip> : <span aria-hidden="true" style={{ width: 28 }} />}
         <Tooltip title="Воспроизвести анимацию"><span>
           <IconButton size="small" aria-label="Воспроизвести анимацию" disabled={busy || !entry.replay} onClick={() => onReplay(entry)}>
             <PlayCircleOutlineIcon sx={{ fontSize: 18 }} />

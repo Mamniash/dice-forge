@@ -161,3 +161,27 @@
 .df-combat-table-scroll { scrollbar-width: thin; }
 .df-combat-table tbody tr { transition: background-color 120ms ease; }
 @media (prefers-reduced-motion: reduce) { .df-combat-arriving { animation: none; } }
+
+/* Silhouettes remain distinct at history size, including mixed rolls. */
+.df-history-die { border-radius: 5px; }
+.df-history-die[data-die="d4"] {
+  clip-path: polygon(50% 0, 100% 96%, 0 96%);
+  padding-top: 6px;
+}
+.df-history-die[data-die="d8"] {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.df-history-die[data-die="d10"] {
+  clip-path: polygon(50% 0, 96% 60%, 50% 100%, 4% 60%);
+  padding-top: 2px;
+}
+.df-history-die[data-die="d12"] {
+  clip-path: polygon(50% 0, 100% 36%, 81% 96%, 19% 96%, 0 36%);
+  padding-top: 2px;
+}
+.df-history-die[data-die="d20"] {
+  clip-path: polygon(50% 0, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+}
+.df-history-die[data-die="d100"] {
+  clip-path: polygon(34% 0, 66% 0, 92% 20%, 100% 50%, 92% 80%, 66% 100%, 34% 100%, 8% 80%, 0 50%, 8% 20%);
+}
