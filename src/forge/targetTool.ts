@@ -1,5 +1,6 @@
 import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
+import { blockedTool } from "./pause";
 
 const tool = getPluginId("target");
 const mode = getPluginId("target-select");
@@ -212,5 +213,5 @@ export async function registerTargetTool() {
   });
 
   // Start in targeting once per room, leaving subsequent tool choices to the player.
-  await OBR.tool.activateTool(tool);
+  if (await OBR.tool.getActiveTool() !== blockedTool) await OBR.tool.activateTool(tool);
 }
