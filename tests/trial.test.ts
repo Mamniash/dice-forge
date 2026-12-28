@@ -145,3 +145,23 @@ test("Forge attack labels tolerate invisible separators and full-width punctuati
   const button = "1d20{Обычная\u200b：1d8+4}+7";
   assert.deepEqual(actionRule("Ашёт", button), actionRule("Ашёт", "1d20{1d8+4}+7"));
 });
+
+test("Champion critical range belongs to the formula and uses maximum extra damage", () => {
+  const rule = actionRule("Кон Чен Ый", "1d20{Обычная:1d8+15:Крит19}+3")!;
+  assert.equal(outcome(rule, 19, 22, 30), "1d8+15+8");
+  assert.equal(outcome(rule, 18, 21, 30), undefined);
+  assert.equal(outcome(rule, 20, 23, 30), "1d8+15+8");
+  assert.equal(outcome(rule, 1, 4, 1), undefined);
+  assert.equal(outcome(actionRule("Ашёт", "1d20{Обычная:1d8+4}+7")!, 19, 26, 15), "1d8+4");
+});
+
+test("Save-only checks never roll damage, and a successful whisper deals half", () => {
+  const stun = actionRule("Дон", "1d20{ТЕЛ-14:0}")!;
+  assert.equal(outcome(stun, 1, 3, 2), undefined);
+  assert.equal(outcome(stun, 20, 22, 2), undefined);
+  const whisper = actionRule("Дон", "1d20{МДР-15:3d6:Половина}")!;
+  assert.equal(outcome(whisper, 12, 14, 2), "3d6");
+  const plan = parseNotation(outcome(whisper, 13, 15, 2)!);
+  const faces = Object.fromEntries(plan.physical.map(die => [die.id, 3]));
+  assert.equal(Math.floor(evaluateNotation(plan, "half", faces).totalValue), 4);
+});

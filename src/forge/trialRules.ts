@@ -51,7 +51,8 @@ type Damage = { dice: number; sides: number; bonus: number };
 type Rule = {
   name: string;
   damage: Damage[];
-  save?: { ability: Ability; dc: number };
+  save?: { ability: Ability; dc: number; half?: boolean };
+  criticalAt?: number;
   reminder?: string;
 };
 
@@ -82,12 +83,23 @@ export function formulaRule(notation: string): Rule | undefined {
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
     // Forge can send a Cyrillic look-alike for the dice separator.
     const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
-    return { name: "Атака", damage: parseDamage(normalized) };
+    const improved = /:Крит19$/i.test(normalized);
+    return {
+      name: "Атака",
+      damage: parseDamage(normalized.replace(/:Крит19$/i, "")),
+      criticalAt: improved ? 19 : 20,
+    };
   }
   const ability = abilities.find(value => value === save[1].toUpperCase());
   const dc = Number(save[2]);
   if (!ability || dc < 1 || dc > 100 || match[3]) throw Error("Проверь спасбросок. Пример 1d20{ТЕЛ-17:2d12}");
-  return { name: "Спас " + ability + " · Сл " + dc, damage: parseDamage(save[3]), save: { ability, dc } };
+  const half = /:Половина$/i.test(save[3]);
+  const damage = save[3].replace(/:Половина$/i, "");
+  return {
+    name: "Спас " + ability + " · Сл " + dc,
+    damage: damage === "0" && !half ? [] : parseDamage(damage),
+    save: { ability, dc, half },
+  };
 }
 
 function legacyRule(key: Action): Rule {
@@ -117,13 +129,20 @@ export function defense(action: Action | Rule, metadata: Record<string, unknown>
   return stat(metadata[forge + "Z0" + (23 + index)]) ?? (score === undefined ? undefined : Math.floor((score - 10) / 2));
 }
 
+export function isCritical(rule: Rule, natural: number) {
+  return !rule.save && natural >= (rule.criticalAt ?? 20);
+}
+
 export function outcome(action: Action | Rule, natural: number, total: number, defenseValue: number) {
   const rule = typeof action === "string" ? legacyRule(action) : action;
-  if (rule.save ? total >= rule.save.dc : natural === 1 || (natural !== 20 && total < defenseValue)) return;
-  const critical = !rule.save && natural === 20;
+  const critical = isCritical(rule, natural);
+  const success = rule.save && total >= rule.save.dc;
+  if (!rule.damage.length || (success && !rule.save?.half)) return;
+  if (!rule.save && (natural === 1 || (!critical && total < defenseValue))) return;
   const rolled = rule.damage.map(({ dice, sides, bonus }) =>
     dice + "d" + sides + (bonus > 0 ? "+" + bonus : bonus || "")
   ).join("+");
+  if (success) return "(" + rolled + ")/2";
   if (!critical) return rolled;
   const maximum = rule.damage.reduce((sum, { dice, sides }) => sum + dice * sides, 0);
   return rolled + "+" + maximum;

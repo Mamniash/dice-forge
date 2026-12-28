@@ -4,7 +4,7 @@ import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
-import { defense, forge, health, outcome, actionRule, actionNotation, stat } from "./trialRules";
+import { defense, forge, health, outcome, isCritical, actionRule, actionNotation, stat } from "./trialRules";
 
 export type RollStage = "check" | { checkId: string };
 type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
@@ -47,7 +47,8 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const natural = dice.find(d => d.kept)!.value;
   const formula = outcome(action, natural, result.totalValue, value);
   const label = request.playerName + " · " + action.name;
-  const status = save ? (formula ? "Провал" : "Успех") : !formula ? "Промах" : natural === 20 ? "Крит" : "Попадание";
+  const success = action.save && result.totalValue >= action.save.dc;
+  const status = save ? (success ? "Успех" : "Провал") : !formula ? "Промах" : isCritical(action, natural) ? "Крит" : "Попадание";
   const entry: HistoryEntry = {
     ...entryFromResult(result, request.playerName, request.rollTarget),
     actionTarget: name,
@@ -60,11 +61,14 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     const damage = await perform(parseNotation(formula), {
       ...request, source: "com.mamniash.dice-forge/action-damage", rollId: crypto.randomUUID(), diceNotation: formula, playerName: label,
     }, { checkId: result.rollId });
+    const half = success && action.save?.half;
+    const amount = Math.floor(damage.totalValue);
     publish({
       ...entryFromResult(damage, request.playerName, request.rollTarget),
+      total: amount,
       actionTarget: name,
-      action: { status: "Урон", checkId: result.rollId, reminder: action.reminder },
-      trial: { targetId, hp, temp },
+      action: { status: "Урон", checkId: result.rollId, reminder: half ? "Половина урона" : action.reminder },
+      trial: amount > 0 ? { targetId, hp, temp } : undefined,
     });
   } catch (error) {
     console.error(error);
