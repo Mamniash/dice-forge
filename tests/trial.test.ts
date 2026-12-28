@@ -128,3 +128,15 @@ test("Forge button labels preserve the attack and save formulas", () => {
   assert.deepEqual(actionRule("Гон", "Спас: " + save), actionRule("Гон", save));
   assert.equal(actionRule("Гон", "Урон: 2d12"), undefined);
 });
+
+test("Forge labels inside braces preserve attack damage, advantage and critical hits", () => {
+  for (const [label, dice] of [["Помеха", "2d20kl1"], ["Обычная", "1d20"], ["Преимущество", "2d20kh1"]]) {
+    const button = dice + "{" + label + ":1d8+4}+7";
+    const rule = actionRule("Ашёт", button)!;
+    assert.equal(outcome(rule, 12, 19, 15), "1d8+4");
+    assert.equal(outcome(rule, 20, 27, 15), "1d8+4+8");
+    const plan = parseNotation(button);
+    const result = evaluateNotation(plan, "test", Object.fromEntries(plan.physical.map((d, i) => [d.id, [9, 20][i]])));
+    assert.equal(result.totalValue, label === "Преимущество" ? 27 : 16);
+  }
+});

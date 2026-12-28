@@ -72,7 +72,8 @@ function parseDamage(text: string): Damage[] {
 }
 
 export function formulaRule(notation: string): Rule | undefined {
-  const formula = notation.replace(/\s/g, "");
+  const formula = notation.replace(/\s/g, "")
+    .replace(/\{(?:Помеха|Обычная|Преимущество):(?=\d+d)/i, "{");
   const tag = /\{([^}]*)\}/.exec(formula)?.[1];
   if (!tag || !/^(?:\d|d\d|[а-яё]+[-:])/i.test(tag)) return;
   const match = /^(1d20|2d20k[hl]1)\{([^}]+)\}([+-]\d+)?$/i.exec(formula);
