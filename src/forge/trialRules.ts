@@ -83,10 +83,10 @@ export function formulaRule(notation: string): Rule | undefined {
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
     // Forge can send a Cyrillic look-alike for the dice separator.
     const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
-    const improved = /:Крит19$/i.test(normalized);
+    const improved = /:19$/.test(normalized);
     return {
       name: "Атака",
-      damage: parseDamage(normalized.replace(/:Крит19$/i, "")),
+      damage: parseDamage(normalized.replace(/:19$/, "")),
       criticalAt: improved ? 19 : 20,
     };
   }

@@ -147,7 +147,7 @@ test("Forge attack labels tolerate invisible separators and full-width punctuati
 });
 
 test("Champion critical range belongs to the formula and uses maximum extra damage", () => {
-  const rule = actionRule("Кон Чен Ый", "1d20{Обычная:1d8+15:Крит19}+3")!;
+  const rule = actionRule("Кон Чен Ый", "1d20{Обычная:1d8+15:19}+3")!;
   assert.equal(outcome(rule, 19, 22, 30), "1d8+15+8");
   assert.equal(outcome(rule, 18, 21, 30), undefined);
   assert.equal(outcome(rule, 20, 23, 30), "1d8+15+8");
