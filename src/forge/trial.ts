@@ -3,7 +3,7 @@ import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
-import { defense, forge, health, outcome, actionRule, stat } from "./trialRules";
+import { defense, forge, health, outcome, actionRule, actionNotation, stat } from "./trialRules";
 
 export type RollStage = "check" | { checkId: string };
 type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
@@ -37,7 +37,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   }
   const name = String(m[forge + "name"]);
   const save = Boolean(action.save);
-  const saveDice = /^2d20k[hl]1/i.exec(request.diceNotation.trim())?.[0] ?? "1d20";
+  const saveDice = /^2d20k[hl]1/i.exec(actionNotation(request.diceNotation).trim())?.[0] ?? "1d20";
   const result = await perform(save ? parseNotation(saveDice + (value < 0 ? "" : "+") + value) : plan, request, "check");
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;

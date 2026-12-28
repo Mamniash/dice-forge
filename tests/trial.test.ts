@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { actionRule, defense, forge, health, outcome, resolveAction, trialAction } from "../src/forge/trialRules";
+import { actionNotation, actionRule, defense, forge, health, outcome, resolveAction, trialAction } from "../src/forge/trialRules";
 import { parseNotation, evaluateNotation } from "../src/forge/notation";
 
 test("Only marked formulas trigger the trial, with the correct kept d20", () => {
@@ -114,4 +114,17 @@ test("A critical fire bolt rolls two dice and adds the maximum of the second set
   assert.equal(evaluateNotation(plan, "critical", faces).totalValue, 35);
   assert.equal(outcome(rule, 19, 28, 15), "2d10");
   assert.equal(outcome("spray", 20, 15, -5), "2d12");
+});
+
+test("Forge button labels preserve the attack and save formulas", () => {
+  for (const [label, dice] of [["Помеха", "2d20kl1"], ["Обычная", "1d20"], ["Преимущество", "2d20kh1"]]) {
+    const formula = dice + "{1d8+4}+7";
+    const button = label + ": " + formula;
+    assert.equal(actionNotation(button), formula);
+    assert.deepEqual(actionRule("Ашёт", button), actionRule("Ашёт", formula));
+    assert.deepEqual(parseNotation(button).physical, parseNotation(formula).physical);
+  }
+  const save = "1d20{ТЕЛ-17:2d12}";
+  assert.deepEqual(actionRule("Гон", "Спас: " + save), actionRule("Гон", save));
+  assert.equal(actionRule("Гон", "Урон: 2d12"), undefined);
 });

@@ -94,7 +94,12 @@ function legacyRule(key: Action): Rule {
   };
 }
 
+export function actionNotation(notation: string) {
+  return notation.replace(/^\s*(?:Помеха|Обычная|Преимущество|Спас)\s*:\s*/i, "");
+}
+
 export function actionRule(actor: string, notation: string): Rule | undefined {
+  notation = actionNotation(notation);
   const legacy = resolveAction(actor, notation);
   return legacy ? legacyRule(legacy.key) : formulaRule(notation);
 }
