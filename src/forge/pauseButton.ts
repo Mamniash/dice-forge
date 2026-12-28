@@ -6,8 +6,7 @@ export function registerPauseButton() {
   let appearance = Promise.resolve();
   watchPause((paused, gm) => {
     const icon = paused ? "/resume.svg" : "/pause.svg";
-    const title = gm ? (paused ? "Продолжить игру" : "Поставить игру на паузу")
-      : (paused ? "Игра на паузе" : "Пауза доступна мастеру");
+    const title = gm ? (paused ? "Продолжить" : "Пауза") : "Пауза · ГМ";
     appearance = appearance.then(async () => {
       await Promise.all([OBR.action.setIcon(icon), OBR.action.setTitle(title)]);
     }).catch(console.warn);

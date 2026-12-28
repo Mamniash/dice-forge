@@ -1,13 +1,13 @@
 {
   "name": "Dice Forge — Пауза",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "manifest_version": 1,
   "author": "Mamniash",
   "description": "Переключатель паузы для мастера. Для блокировки игроков нужен Dice Forge.",
   "icon": "/pause.svg",
   "background_url": "/background.html?view=pause-button",
   "action": {
-    "title": "Поставить игру на паузу",
+    "title": "Пауза",
     "icon": "/pause.svg",
     "popover": "/pause-click.html",
     "width": 1,
