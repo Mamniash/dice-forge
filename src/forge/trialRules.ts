@@ -80,7 +80,9 @@ export function formulaRule(notation: string): Rule | undefined {
   const save = /^([а-яё]+)-(\d+):(.+)$/i.exec(tag);
   if (!save) {
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
-    return { name: "Атака", damage: parseDamage(damage) };
+    // Forge can send a Cyrillic look-alike for the dice separator.
+    const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
+    return { name: "Атака", damage: parseDamage(normalized) };
   }
   const ability = abilities.find(value => value === save[1].toUpperCase());
   const dc = Number(save[2]);

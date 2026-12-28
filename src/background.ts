@@ -1,3 +1,4 @@
+import manifest from "../public/manifest.json";
 import { registerPause, showPlayerPause } from "./forge/pause";
 import { clearLegacyHealthNumbers } from "./forge/healthNumbers";
 import { registerTargetTool } from "./forge/targetTool";
@@ -19,7 +20,7 @@ OBR.onReady(async () => {
   void registerTargetTool().catch(console.error);
   OBR.modal.open({
     id: getPluginId("overlay"),
-    url: "/popover.html?v=2.19.3",
+    url: `/popover.html?v=${manifest.version}`,
     fullScreen: true,
     hideBackdrop: true,
     hidePaper: true,

@@ -1,3 +1,4 @@
+import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
 import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
@@ -22,8 +23,10 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     action = actionRule(request.playerName, request.diceNotation);
   } catch (error) {
     const received = request.diceNotation.slice(0, 100);
-    void OBR.notification.show(`Dice Forge 2.19.3 · ${received} · ${String(error)}`, "WARNING");
-    throw error;
+    const reason = error instanceof Error ? error.message : String(error);
+    const message = `Dice Forge ${manifest.version} · ${received} · ${reason}`;
+    void OBR.notification.show(message, "WARNING");
+    throw new Error(message);
   }
   if (!action) return perform(plan, request);
   const targetId = await selectedTarget();
