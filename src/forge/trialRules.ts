@@ -72,14 +72,16 @@ function parseDamage(text: string): Damage[] {
 }
 
 export function formulaRule(notation: string): Rule | undefined {
-  const formula = notation.replace(/\s/g, "")
-    .replace(/\{(?:Помеха|Обычная|Преимущество):(?=\d+d)/i, "{");
+  const formula = notation.normalize("NFKC").replace(/[\s\u200B-\u200D\u2060]/g, "");
   const tag = /\{([^}]*)\}/.exec(formula)?.[1];
   if (!tag || !/^(?:\d|d\d|[а-яё]+[-:])/i.test(tag)) return;
   const match = /^(1d20|2d20k[hl]1)\{([^}]+)\}([+-]\d+)?$/i.exec(formula);
   if (!match) throw Error("Проверь формулу. Пример 1d20{1d8+4}+7");
   const save = /^([а-яё]+)-(\d+):(.+)$/i.exec(tag);
-  if (!save) return { name: "Атака", damage: parseDamage(tag) };
+  if (!save) {
+    const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
+    return { name: "Атака", damage: parseDamage(damage) };
+  }
   const ability = abilities.find(value => value === save[1].toUpperCase());
   const dc = Number(save[2]);
   if (!ability || dc < 1 || dc > 100 || match[3]) throw Error("Проверь спасбросок. Пример 1d20{ТЕЛ-17:2d12}");

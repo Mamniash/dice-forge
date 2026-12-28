@@ -140,3 +140,8 @@ test("Forge labels inside braces preserve attack damage, advantage and critical 
     assert.equal(result.totalValue, label === "Преимущество" ? 27 : 16);
   }
 });
+
+test("Forge attack labels tolerate invisible separators and full-width punctuation", () => {
+  const button = "1d20{Обычная\u200b：1d8+4}+7";
+  assert.deepEqual(actionRule("Ашёт", button), actionRule("Ашёт", "1d20{1d8+4}+7"));
+});

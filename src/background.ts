@@ -19,7 +19,7 @@ OBR.onReady(async () => {
   void registerTargetTool().catch(console.error);
   OBR.modal.open({
     id: getPluginId("overlay"),
-    url: "/popover.html",
+    url: "/popover.html?v=2.19.3",
     fullScreen: true,
     hideBackdrop: true,
     hidePaper: true,

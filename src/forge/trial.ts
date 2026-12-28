@@ -21,7 +21,8 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   try {
     action = actionRule(request.playerName, request.diceNotation);
   } catch (error) {
-    void OBR.notification.show(String(error), "WARNING");
+    const received = request.diceNotation.slice(0, 100);
+    void OBR.notification.show(`Dice Forge 2.19.3 · ${received} · ${String(error)}`, "WARNING");
     throw error;
   }
   if (!action) return perform(plan, request);
