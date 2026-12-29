@@ -1,6 +1,8 @@
+import type { Image } from "@owlbear-rodeo/sdk";
+import { badgeAt, conditionLayout } from "../src/forge/conditionLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEffect, conditionIds, readConditions, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
+import { applyEffect, conditionIds, readConditions, removeCondition, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
 import { actionRule, forge, health, outcome } from "../src/forge/trialRules";
 import { parseNotation } from "../src/forge/notation";
 
@@ -66,4 +68,30 @@ test("Hero falls only on crossing zero, healing removes only automatic unconscio
   const monster = { [forge + "name"]: "Зомби", [forge + "Z005"]: 0 };
   syncHeroConditions(monster, 1);
   assert.deepEqual(readConditions(monster), {});
+});
+
+test("Map badges follow artwork, respect visibility and remove only the clicked condition", () => {
+  const token = {
+    id: "don", layer: "CHARACTER", type: "IMAGE", visible: true,
+    metadata: {}, scale: { x: 1, y: 1 }, rotation: 0,
+    position: { x: 200, y: 300 }, grid: { dpi: 100, offset: { x: 50, y: 50 } },
+    image: { width: 100, height: 100 },
+  } as Image;
+  applyEffect(token.metadata, "Захват", "bite");
+  const badges = conditionLayout([token], 150);
+  assert.equal(badges.length, 2);
+  assert.ok(badges[0].x < badges[1].x && badges.every(b => b.y < 300));
+  assert.equal(badgeAt(badges, token.position), undefined);
+  const clicked = badgeAt(badges, badges[1])!;
+  assert.equal(clicked.id, "restrained");
+  removeCondition(token.metadata, clicked.id);
+  removeCondition(token.metadata, clicked.id);
+  assert.deepEqual(readConditions(token.metadata), { grappled: ["bite"] });
+  token.position.x += 40;
+  const [moved] = conditionLayout([token], 150);
+  assert.equal(moved.x, badges[0].x + 40);
+  token.scale.x = token.scale.y = 2;
+  assert.equal(conditionLayout([token], 150)[0].size, moved.size * 2);
+  token.visible = false;
+  assert.deepEqual(conditionLayout([token], 150), []);
 });

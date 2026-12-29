@@ -1,5 +1,7 @@
 import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
+import { badgeAt, conditionLayout } from "./conditionLayout";
+import { removeCondition } from "./conditions";
 import { blockedTool } from "./pause";
 
 const tool = getPluginId("target");
@@ -47,6 +49,7 @@ async function trackMarkers() {
     OBR.scene.grid.getDpi(),
   ]);
   let ready = true;
+  let gm = await OBR.player.getRole() === "GM";
   async function redraw() {
     if (!ready) return;
     const owners = new Map<string, Pick<Player, "color" | "metadata">>(players.map(p => [p.id, p]));
@@ -101,6 +104,7 @@ async function trackMarkers() {
   }
   OBR.party.onChange(next => { players = next; refresh(); });
   OBR.player.onChange(player => {
+    gm = player.role === "GM";
     color = player.color;
     if (!writing) metadata = player.metadata;
     refresh();
@@ -121,7 +125,16 @@ async function trackMarkers() {
     refresh();
   });
   refresh();
-  return (target?: Item) => {
+  function click(point: { x: number; y: number }) {
+    if (!gm || !ready) return true;
+    const badge = badgeAt(conditionLayout(items, dpi), point);
+    if (!badge) return true;
+    void OBR.scene.items.updateItems([badge.token], ([token]) => {
+      if (token) removeCondition(token.metadata, badge.id);
+    }).catch(console.warn);
+    return false;
+  }
+  function toggle(target?: Item) {
     const id = target?.layer === "CHARACTER" ? target.id : "";
     const next = id === metadata[tool] ? "" : id;
     if (next === (metadata[tool] ?? "")) return;
@@ -137,7 +150,8 @@ async function trackMarkers() {
         refresh();
       }
     }).finally(() => { writing--; });
-  };
+  }
+  return { toggle, click };
 }
 
 export async function registerTargetTool() {
@@ -151,7 +165,7 @@ export async function registerTargetTool() {
       });
     });
   }
-  const toggle = await trackMarkers();
+  const { toggle, click } = await trackMarkers();
   const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
   let hover: Item | undefined;
   let hasPointer = false;
@@ -172,7 +186,7 @@ export async function registerTargetTool() {
       { cursor: "move" },
     ],
     preventDrag: {},
-    onToolClick: () => true,
+    onToolClick: (_, event) => click(event.pointerPosition),
     onToolMove: (_, event) => {
       hover = event.target;
       hasPointer = true;

@@ -60,6 +60,13 @@ export function toggleCondition(metadata: Metadata, id: Condition) {
   store(metadata, state);
 }
 
+export function removeCondition(metadata: Metadata, id: Condition) {
+  const state = readConditions(metadata);
+  if (!state[id]) return;
+  delete state[id];
+  store(metadata, state);
+}
+
 export function applyEffect(metadata: Metadata, effect: Effect, rollId: string) {
   const state = readConditions(metadata);
   if (effect === "Захват") {
