@@ -6,6 +6,11 @@ import OBR from "@owlbear-rodeo/sdk";
 import { getPluginId } from "./plugin/getPluginId";
 
 OBR.onReady(async () => {
+  if (new URLSearchParams(location.search).get("view") === "conditions") {
+    const { showConditions } = await import("./forge/conditionPanel");
+    await showConditions();
+    return;
+  }
   if (new URLSearchParams(location.search).get("view") === "pause-button") {
     const { registerPauseButton } = await import("./forge/pauseButton");
     registerPauseButton();
@@ -16,6 +21,7 @@ OBR.onReady(async () => {
     return;
   }
   registerPause();
+  void import("./forge/conditionMarkers").then(({ registerConditions }) => registerConditions()).catch(console.error);
   clearLegacyHealthNumbers();
   void registerTargetTool().catch(console.error);
   OBR.modal.open({

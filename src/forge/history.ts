@@ -27,7 +27,7 @@ export interface HistoryEntry {
   groups?: HistoryGroup[];
   color?: string;
   replay?: ReplayData;
-  trial?: { targetId: string; hp: number; temp: number; applied?: boolean };
+  trial?: { targetId: string; hp: number; temp: number; effect?: import("./conditions").Effect; applied?: boolean };
   actionTarget?: string;
   action?: {
     status: string;

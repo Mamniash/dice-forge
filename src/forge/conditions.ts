@@ -1,0 +1,91 @@
+import { getPluginId } from "../plugin/getPluginId";
+import { forge, stat } from "./trialRules";
+
+export const conditions = {
+  prone: "Сбит с ног",
+  grappled: "Схвачен",
+  restrained: "Опутан",
+  stunned: "Ошеломлён",
+  unconscious: "Без сознания",
+  incapacitated: "Недееспособен",
+  paralyzed: "Парализован",
+  petrified: "Окаменел",
+  blinded: "Ослеплён",
+  deafened: "Оглох",
+  frightened: "Испуган",
+  charmed: "Очарован",
+  poisoned: "Отравлен",
+  invisible: "Невидим",
+  exhaustion: "Истощение",
+  dead: "Мёртв",
+  concentration: "Концентрация",
+  burning: "Горит",
+  blessed: "Благословлён",
+  cursed: "Проклят",
+} as const;
+
+export type Condition = keyof typeof conditions;
+export const conditionIds = Object.keys(conditions) as Condition[];
+export const conditionKey = getPluginId("conditions");
+export type Effect = "Захват" | "Сбит" | "Оглушение";
+type State = Partial<Record<Condition, string[]>>;
+type Metadata = Record<string, unknown>;
+
+export function readConditions(metadata: Metadata): State {
+  const raw = metadata[conditionKey] as State | undefined;
+  const state: State = {};
+  for (const id of conditionIds) {
+    const sources = raw?.[id];
+    if (Array.isArray(sources) && sources.length && sources.every(s => typeof s === "string")) {
+      state[id] = [...sources];
+    }
+  }
+  return state;
+}
+
+function add(state: State, id: Condition, source: string) {
+  const sources = state[id] ??= [];
+  if (!sources.includes(source)) sources.push(source);
+}
+
+function store(metadata: Metadata, state: State) {
+  if (Object.keys(state).length) metadata[conditionKey] = state;
+  else delete metadata[conditionKey];
+}
+
+export function toggleCondition(metadata: Metadata, id: Condition) {
+  const state = readConditions(metadata);
+  if (state[id]) delete state[id];
+  else add(state, id, "manual");
+  store(metadata, state);
+}
+
+export function applyEffect(metadata: Metadata, effect: Effect, rollId: string) {
+  const state = readConditions(metadata);
+  if (effect === "Захват") {
+    add(state, "grappled", rollId);
+    add(state, "restrained", rollId);
+  } else if (effect === "Сбит") add(state, "prone", rollId);
+  else if (effect === "Оглушение") add(state, "stunned", rollId);
+  store(metadata, state);
+}
+
+const heroes = new Set(["Ашёт", "Гон", "Анусрах", "Дон", "Кон Чен Ый"]);
+export function heroHp(metadata: Metadata) {
+  const name = metadata[forge + "name"];
+  if (typeof name !== "string" || !heroes.has(name.trim())) return;
+  return stat(metadata[forge + "Z005"]);
+}
+
+export function syncHeroConditions(metadata: Metadata, previous?: number) {
+  const hp = heroHp(metadata);
+  const state = readConditions(metadata);
+  if (hp === 0 && previous !== undefined && previous > 0) {
+    add(state, "unconscious", "zero-hp");
+    add(state, "prone", "zero-hp");
+  } else if (hp !== undefined && hp > 0 && state.unconscious?.includes("zero-hp")) {
+    state.unconscious = state.unconscious.filter(source => source !== "zero-hp");
+    if (!state.unconscious.length) delete state.unconscious;
+  } else return;
+  store(metadata, state);
+}

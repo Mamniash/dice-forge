@@ -1,3 +1,4 @@
+import { applyEffect, syncHeroConditions } from "./conditions";
 import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
 import { RollRequest } from "./bridge";
@@ -55,6 +56,12 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     action: { status },
   };
   publish(entry);
+  if (save && !success && action.effect) {
+    const effect = action.effect;
+    await OBR.scene.items.updateItems([targetId], ([item]) => {
+      if (item) applyEffect(item.metadata, effect, result.rollId);
+    });
+  }
   if (!formula) return result;
   try {
     await new Promise(resolve => setTimeout(resolve, CHECK_PAUSE));
@@ -68,7 +75,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
       total: amount,
       actionTarget: name,
       action: { status: "Урон", checkId: result.rollId, reminder: half ? "Половина урона" : action.reminder },
-      trial: amount > 0 ? { targetId, hp, temp } : undefined,
+      trial: amount > 0 ? { targetId, hp, temp, effect: save ? undefined : action.effect } : undefined,
     });
   } catch (error) {
     console.error(error);
@@ -105,6 +112,8 @@ export async function confirmTrial(id: string, apply: boolean) {
     const next = health(trial.hp, trial.temp, amount);
     m[forge + "Z005"] = next.hp;
     m[forge + "Z042"] = next.temp;
+    if (trial.effect === "Захват") applyEffect(m, trial.effect, entry.id);
+    syncHeroConditions(m, trial.hp);
   });
   const applied: HistoryEntry = entry.action
     ? { ...entry, trial: undefined, action: { ...entry.action, decision: "applied" } }

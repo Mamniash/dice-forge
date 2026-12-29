@@ -1,0 +1,39 @@
+body {
+  margin: 0;
+  user-select: none;
+  overflow: hidden;
+}
+
+#root {
+  display: grid;
+  grid-template-columns: repeat(5, 40px);
+  gap: 4px;
+  padding: 10px;
+  background: #222638;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+
+button {
+  background: transparent;
+  padding: 3px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+
+button img {
+  display: block;
+  width: 34px;
+  height: 34px;
+  opacity: .68;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+
+button[aria-pressed="true"] { background: #7059ad; }
+button:hover { background: #454961; }
+button[aria-pressed="true"]:hover { background: #876ac9; }
+button:hover img, button[aria-pressed="true"] img { opacity: 1; }
+button:focus-visible { outline: 2px solid #c0a3ff; }

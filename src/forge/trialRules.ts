@@ -1,3 +1,5 @@
+import type { Effect } from "./conditions";
+
 export const forge = "com.battle-system.forge/";
 
 export const actions = {
@@ -54,6 +56,7 @@ type Rule = {
   save?: { ability: Ability; dc: number; half?: boolean };
   criticalAt?: number;
   reminder?: string;
+  effect?: Effect;
 };
 
 function parseDamage(text: string): Damage[] {
@@ -74,22 +77,27 @@ function parseDamage(text: string): Damage[] {
 
 export function formulaRule(notation: string): Rule | undefined {
   const formula = notation.normalize("NFKC").replace(/[\s\u200B-\u200D\u2060]/g, "");
-  const tag = /\{([^}]*)\}/.exec(formula)?.[1];
+  let tag = /\{([^}]*)\}/.exec(formula)?.[1];
   if (!tag || !/^(?:\d|d\d|[а-яё]+[-:])/i.test(tag)) return;
   const match = /^(1d20|2d20k[hl]1)\{([^}]+)\}([+-]\d+)?$/i.exec(formula);
   if (!match) throw Error("Проверь формулу. Пример 1d20{1d8+4}+7");
+  const effect = /:(Захват|Сбит|Оглушение)$/.exec(tag)?.[1] as Effect | undefined;
+  if (effect) tag = tag.slice(0, -effect.length - 1);
   const save = /^([а-яё]+)-(\d+):(.+)$/i.exec(tag);
   if (!save) {
+    if (effect && effect !== "Захват") throw Error("Для этого состояния нужен спасбросок");
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
     // Forge can send a Cyrillic look-alike for the dice separator.
     const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
     const improved = /:19$/.test(normalized);
     return {
       name: "Атака",
+      effect,
       damage: parseDamage(normalized.replace(/:19$/, "")),
       criticalAt: improved ? 19 : 20,
     };
   }
+  if (effect === "Захват") throw Error("Для захвата нужна атака");
   const ability = abilities.find(value => value === save[1].toUpperCase());
   const dc = Number(save[2]);
   if (!ability || dc < 1 || dc > 100 || match[3]) throw Error("Проверь спасбросок. Пример 1d20{ТЕЛ-17:2d12}");
@@ -99,6 +107,7 @@ export function formulaRule(notation: string): Rule | undefined {
     name: "Спас " + ability + " · Сл " + dc,
     damage: damage === "0" && !half ? [] : parseDamage(damage),
     save: { ability, dc, half },
+    effect,
   };
 }
 
