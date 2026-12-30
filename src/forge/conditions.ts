@@ -78,8 +78,11 @@ export function toggleCondition(metadata: Metadata, id: Condition) {
 
 export function removeCondition(metadata: Metadata, id: Condition) {
   const state = readConditions(metadata);
-  if (!state[id]) return;
+  const sources = state[id];
+  if (!sources) return;
   delete state[id];
+  const level = levels.indexOf(id);
+  if (level > 0) state[levels[level - 1]] = sources;
   store(metadata, state);
 }
 
