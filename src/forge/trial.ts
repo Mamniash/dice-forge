@@ -1,11 +1,11 @@
-import { applyEffect, syncHeroConditions } from "./conditions";
+import { applyEffect, resolveSaveEffect, syncHeroConditions } from "./conditions";
 import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
 import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
-import { defense, forge, health, outcome, isCritical, actionRule, actionNotation, stat } from "./trialRules";
+import { defense, forge, health, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
 
 export type RollStage = "check" | { checkId: string };
 type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
@@ -56,10 +56,12 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     action: { status },
   };
   publish(entry);
-  if (save && !success && action.effect) {
+  if (action.save && action.effect && (action.repeat ? success : !success)) {
     const effect = action.effect;
+    const source = saveEffectSource(request.rollAs || request.playerName, action);
+    const repeat = Boolean(action.repeat);
     await OBR.scene.items.updateItems([targetId], ([item]) => {
-      if (item) applyEffect(item.metadata, effect, result.rollId);
+      if (item) resolveSaveEffect(item.metadata, effect, source, Boolean(success), repeat);
     });
   }
   if (!formula) return result;
@@ -112,7 +114,7 @@ export async function confirmTrial(id: string, apply: boolean) {
     const next = health(trial.hp, trial.temp, amount);
     m[forge + "Z005"] = next.hp;
     m[forge + "Z042"] = next.temp;
-    if (trial.effect === "Захват") applyEffect(m, trial.effect, entry.id);
+    if (trial.effect === "Захват" || trial.effect === "Схвачен") applyEffect(m, trial.effect, entry.id);
     syncHeroConditions(m, trial.hp);
   });
   const applied: HistoryEntry = entry.action

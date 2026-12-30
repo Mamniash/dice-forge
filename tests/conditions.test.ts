@@ -2,8 +2,8 @@ import type { Image } from "@owlbear-rodeo/sdk";
 import { badgeAt, conditionLayout } from "../src/forge/conditionLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEffect, conditionKey, conditionIds, readConditions, removeCondition, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
-import { actionRule, forge, health, outcome } from "../src/forge/trialRules";
+import { applyEffect, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
+import { actionRule, forge, health, outcome, saveEffectSource } from "../src/forge/trialRules";
 import { parseNotation } from "../src/forge/notation";
 
 test("Manual conditions toggle independently, retaining Forge data", () => {
@@ -136,4 +136,50 @@ test("Dismissing an exhaustion badge lowers one level, preserving other conditio
     removeCondition(metadata, id);
   }
   assert.deepEqual(readConditions(metadata), { prone: ["tail"] });
+});
+
+test("Claws grab without restraining, and failed saves apply only the tagged state", () => {
+  const metadata = {};
+  const claw = actionRule("Скорпион", "1d20{Обычная:1d8+2:Схвачен}+4")!;
+  assert.equal(outcome(claw, 12, 16, 16), "1d8+2");
+  applyEffect(metadata, claw.effect!, "claw");
+  assert.deepEqual(readConditions(metadata), { grappled: ["claw"] });
+  for (const [notation, id] of [
+    ["1d20{ЛОВ-12:0:Опутан}", "restrained"],
+    ["1d20{ТЕЛ-14:0:Паралич}", "paralyzed"],
+  ] as const) {
+    const rule = actionRule("GM", notation)!;
+    resolveSaveEffect(metadata, rule.effect!, "save", true, false);
+    assert.equal(readConditions(metadata)[id], undefined);
+    resolveSaveEffect(metadata, rule.effect!, "save", false, false);
+    assert.deepEqual(readConditions(metadata)[id], ["save"]);
+  }
+});
+
+test("Repeat saves remove only their own effect on success and never roll damage", () => {
+  for (const [actor, dc, effect, damage, id] of [
+    ["Мерренолот", 13, "Испуг", "0", "frightened"],
+    ["Су-монстр", 11, "Оглушение", "5d6", "stunned"],
+  ] as const) {
+    const metadata = {};
+    const initial = actionRule(actor, `1d20{МДР-${dc}:${damage}:${effect}}`)!;
+    const repeat = actionRule(actor, `1d20{МДР-${dc}:0:${effect}:Повтор}`)!;
+    assert.equal(repeat.repeat, true);
+    assert.equal(outcome(initial, 5, 5, 0), damage === "0" ? undefined : damage);
+    assert.equal(outcome(initial, 15, dc, 0), undefined);
+    assert.equal(outcome(repeat, 5, 5, 0), undefined);
+    const source = saveEffectSource(actor, initial);
+    assert.equal(saveEffectSource(actor, repeat), source);
+    toggleCondition(metadata, id);
+    resolveSaveEffect(metadata, effect, source, false, false);
+    resolveSaveEffect(metadata, effect, source, false, true);
+    assert.deepEqual(readConditions(metadata)[id], ["manual", source]);
+    resolveSaveEffect(metadata, effect, source, true, true);
+    assert.deepEqual(readConditions(metadata)[id], ["manual"]);
+    toggleCondition(metadata, id);
+    resolveSaveEffect(metadata, effect, source, false, true);
+    assert.deepEqual(readConditions(metadata), {});
+  }
+  assert.throws(() => actionRule("GM", "1d20{МДР-11:5d6:Оглушение:Повтор}"));
+  assert.throws(() => actionRule("GM", "1d20{МДР-11:0:Повтор}"));
 });

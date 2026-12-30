@@ -1,3 +1,5 @@
+import { effects, type Effect } from "./effects";
+export type { Effect } from "./effects";
 import { getPluginId } from "../plugin/getPluginId";
 import { forge, stat } from "./trialRules";
 
@@ -35,7 +37,6 @@ export type Condition = keyof typeof conditions;
 export const conditionIds = Object.keys(conditions) as Condition[];
 const levels = Object.keys(exhaustionLevels) as Condition[];
 export const conditionKey = getPluginId("conditions");
-export type Effect = "Захват" | "Сбит" | "Оглушение";
 type State = Partial<Record<Condition, string[]>>;
 type Metadata = Record<string, unknown>;
 
@@ -86,13 +87,27 @@ export function removeCondition(metadata: Metadata, id: Condition) {
   store(metadata, state);
 }
 
-export function applyEffect(metadata: Metadata, effect: Effect, rollId: string) {
+export function applyEffect(metadata: Metadata, effect: Effect, source: string) {
   const state = readConditions(metadata);
-  if (effect === "Захват") {
-    add(state, "grappled", rollId);
-    add(state, "restrained", rollId);
-  } else if (effect === "Сбит") add(state, "prone", rollId);
-  else if (effect === "Оглушение") add(state, "stunned", rollId);
+  for (const id of effects[effect]) add(state, id, source);
+  store(metadata, state);
+}
+
+export function resolveSaveEffect(
+  metadata: Metadata, effect: Effect, source: string, success: boolean, repeat: boolean,
+) {
+  if (!repeat) {
+    if (!success) applyEffect(metadata, effect, source);
+    return;
+  }
+  if (!success) return;
+  const state = readConditions(metadata);
+  for (const id of effects[effect]) {
+    const sources = state[id];
+    if (!sources?.includes(source)) continue;
+    state[id] = sources.filter(value => value !== source);
+    if (!state[id]?.length) delete state[id];
+  }
   store(metadata, state);
 }
 

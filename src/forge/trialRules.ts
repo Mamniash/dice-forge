@@ -1,4 +1,4 @@
-import type { Effect } from "./conditions";
+import { effects, type Effect } from "./effects";
 
 export const forge = "com.battle-system.forge/";
 
@@ -57,6 +57,7 @@ type Rule = {
   criticalAt?: number;
   reminder?: string;
   effect?: Effect;
+  repeat?: boolean;
 };
 
 function parseDamage(text: string): Damage[] {
@@ -81,11 +82,18 @@ export function formulaRule(notation: string): Rule | undefined {
   if (!tag || !/^(?:\d|d\d|[а-яё]+[-:])/i.test(tag)) return;
   const match = /^(1d20|2d20k[hl]1)\{([^}]+)\}([+-]\d+)?$/i.exec(formula);
   if (!match) throw Error("Проверь формулу. Пример 1d20{1d8+4}+7");
-  const effect = /:(Захват|Сбит|Оглушение)$/.exec(tag)?.[1] as Effect | undefined;
+  const repeat = tag.endsWith(":Повтор");
+  if (repeat) tag = tag.slice(0, -":Повтор".length);
+  const suffix = tag.split(":").pop()!;
+  const effect = Object.hasOwn(effects, suffix) ? suffix as Effect : undefined;
   if (effect) tag = tag.slice(0, -effect.length - 1);
   const save = /^([а-яё]+)-(\d+):(.+)$/i.exec(tag);
+  if (repeat && (!save || !effect || save[3] !== "0")) {
+    throw Error("Повторный спас требует состояния и нулевого урона");
+  }
+  const attackEffect = effect === "Захват" || effect === "Схвачен";
   if (!save) {
-    if (effect && effect !== "Захват") throw Error("Для этого состояния нужен спасбросок");
+    if (effect && !attackEffect) throw Error("Для этого состояния нужен спасбросок");
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
     // Forge can send a Cyrillic look-alike for the dice separator.
     const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
@@ -97,7 +105,7 @@ export function formulaRule(notation: string): Rule | undefined {
       criticalAt: improved ? 19 : 20,
     };
   }
-  if (effect === "Захват") throw Error("Для захвата нужна атака");
+  if (attackEffect) throw Error("Для захвата нужна атака");
   const ability = abilities.find(value => value === save[1].toUpperCase());
   const dc = Number(save[2]);
   if (!ability || dc < 1 || dc > 100 || match[3]) throw Error("Проверь спасбросок. Пример 1d20{ТЕЛ-17:2d12}");
@@ -107,7 +115,7 @@ export function formulaRule(notation: string): Rule | undefined {
     name: "Спас " + ability + " · Сл " + dc,
     damage: damage === "0" && !half ? [] : parseDamage(damage),
     save: { ability, dc, half },
-    effect,
+    effect, repeat,
   };
 }
 
@@ -128,6 +136,10 @@ export function actionRule(actor: string, notation: string): Rule | undefined {
   notation = actionNotation(notation);
   const legacy = resolveAction(actor, notation);
   return legacy ? legacyRule(legacy.key) : formulaRule(notation);
+}
+
+export function saveEffectSource(actor: string, rule: Rule) {
+  return ["save", actor, rule.save?.ability, rule.save?.dc, rule.effect].join(":");
 }
 
 export function defense(action: Action | Rule, metadata: Record<string, unknown>) {
