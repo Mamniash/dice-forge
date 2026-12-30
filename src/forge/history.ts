@@ -1,3 +1,4 @@
+import { effects, type Effect } from "./effects";
 import type { CombatEvent, CombatRow } from "./combatHistory";
 import type { RollTarget } from "./bridge";
 import { getPluginId } from "../plugin/getPluginId";
@@ -27,10 +28,24 @@ export interface HistoryEntry {
   groups?: HistoryGroup[];
   color?: string;
   replay?: ReplayData;
-  trial?: { targetId: string; hp: number; temp: number; effect?: import("./conditions").Effect; applied?: boolean };
+  trial?: {
+    targetId: string;
+    hp: number;
+    temp: number;
+    effect?: Effect;
+    effectSource?: string;
+    removeEffect?: boolean;
+    applied?: boolean;
+  };
   actionTarget?: string;
   action?: {
     status: string;
+    kind?: "attack" | "save" | "damage";
+    ability?: string;
+    dc?: number;
+    repeat?: boolean;
+    effect?: Effect;
+    removeEffect?: boolean;
     checkId?: string;
     // Older history entries stored both rolls in a single card.
     damage?: Pick<HistoryEntry, "groups" | "total" | "replay">;
@@ -92,7 +107,13 @@ export function publicAction(entry: HistoryEntry): HistoryEntry {
 export function isPublicAction(value: unknown): value is HistoryEntry {
   if (!isHistoryEntry(value) || value.target !== "everyone" || value.trial ||
       typeof value.actionTarget !== "string" || typeof value.action?.status !== "string") return false;
-  const { damage, decision, checkId } = value.action;
+  const { damage, decision, checkId, kind, ability, dc, repeat, effect, removeEffect } = value.action;
+  if (kind !== undefined && !["attack", "save", "damage"].includes(kind)) return false;
+  if (ability !== undefined && (typeof ability !== "string" || !["СИЛ", "ЛОВ", "ТЕЛ", "ИНТ", "МДР", "ХАР"].includes(ability))) return false;
+  if (dc !== undefined && (!Number.isInteger(dc) || dc < 1 || dc > 100)) return false;
+  if (effect !== undefined && (typeof effect !== "string" || !Object.hasOwn(effects, effect))) return false;
+  if (repeat !== undefined && typeof repeat !== "boolean") return false;
+  if (removeEffect !== undefined && typeof removeEffect !== "boolean") return false;
   if (checkId !== undefined && (typeof checkId !== "string" || !checkId || checkId === value.id)) return false;
   if (decision && !["applied", "cancelled"].includes(decision)) return false;
   if (value.action.reminder !== undefined && typeof value.action.reminder !== "string") return false;

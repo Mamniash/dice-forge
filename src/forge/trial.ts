@@ -1,11 +1,11 @@
-import { applyEffect, resolveSaveEffect, syncHeroConditions } from "./conditions";
+import { applyTrial } from "./trialConfirmation";
 import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
 import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
-import { defense, forge, health, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
+import { defense, forge, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
 
 export type RollStage = "check" | { checkId: string };
 type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
@@ -47,23 +47,23 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;
   const formula = outcome(action, natural, result.totalValue, value);
-  const label = request.playerName + " · " + action.name;
+  const actor = request.rollAs || request.playerName;
+  const label = actor + " · " + action.name;
   const success = action.save && result.totalValue >= action.save.dc;
   const status = save ? (success ? "Успех" : "Провал") : !formula ? "Промах" : isCritical(action, natural) ? "Крит" : "Попадание";
+  const effect = action.save && action.effect && (action.repeat ? success : !success) ? action.effect : undefined;
+  const effectSource = effect ? saveEffectSource(actor, action) : undefined;
   const entry: HistoryEntry = {
-    ...entryFromResult(result, request.playerName, request.rollTarget),
+    ...entryFromResult(result, actor, request.rollTarget),
     actionTarget: name,
-    action: { status },
+    action: {
+      status, kind: save ? "save" : "attack",
+      ability: action.save?.ability, dc: action.save?.dc, repeat: action.repeat,
+      effect: formula ? undefined : effect, removeEffect: action.repeat,
+    },
+    trial: !formula && effect ? { targetId, hp, temp, effect, effectSource, removeEffect: action.repeat } : undefined,
   };
   publish(entry);
-  if (action.save && action.effect && (action.repeat ? success : !success)) {
-    const effect = action.effect;
-    const source = saveEffectSource(request.rollAs || request.playerName, action);
-    const repeat = Boolean(action.repeat);
-    await OBR.scene.items.updateItems([targetId], ([item]) => {
-      if (item) resolveSaveEffect(item.metadata, effect, source, Boolean(success), repeat);
-    });
-  }
   if (!formula) return result;
   try {
     await new Promise(resolve => setTimeout(resolve, CHECK_PAUSE));
@@ -72,12 +72,16 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     }, { checkId: result.rollId });
     const half = success && action.save?.half;
     const amount = Math.floor(damage.totalValue);
+    const damageEffect = save ? effect : action.effect;
     publish({
-      ...entryFromResult(damage, request.playerName, request.rollTarget),
+      ...entryFromResult(damage, actor, request.rollTarget),
       total: amount,
       actionTarget: name,
-      action: { status: "Урон", checkId: result.rollId, reminder: half ? "Половина урона" : action.reminder },
-      trial: amount > 0 ? { targetId, hp, temp, effect: save ? undefined : action.effect } : undefined,
+      action: {
+        status: "Урон", kind: "damage", checkId: result.rollId, effect: damageEffect,
+        reminder: half ? "Половина урона" : action.reminder,
+      },
+      trial: amount > 0 || damageEffect ? { targetId, hp, temp, effect: damageEffect, effectSource } : undefined,
     });
   } catch (error) {
     console.error(error);
@@ -102,20 +106,9 @@ export async function confirmTrial(id: string, apply: boolean) {
     return;
   }
   if (Date.now() - entry.timestamp > 180000) throw Error("Время подтверждения истекло");
-  const amount = entry.action?.damage?.total ?? entry.total;
-  if (!Number.isSafeInteger(amount) || !amount || amount < 0) return;
-  const [target] = await OBR.scene.items.getItems([trial.targetId]);
-  if (!target) throw Error("Цель больше не на этой сцене");
-  await OBR.scene.items.updateItems([target], ([item]) => {
-    const m = item.metadata;
-    if (stat(m[forge + "Z005"]) !== trial.hp || stat(m[forge + "Z042"] ?? 0) !== trial.temp) {
-      throw Error("Хиты изменились. Проверь урон вручную");
-    }
-    const next = health(trial.hp, trial.temp, amount);
-    m[forge + "Z005"] = next.hp;
-    m[forge + "Z042"] = next.temp;
-    if (trial.effect === "Захват" || trial.effect === "Схвачен") applyEffect(m, trial.effect, entry.id);
-    syncHeroConditions(m, trial.hp);
+  await OBR.scene.items.updateItems([trial.targetId], ([item]) => {
+    if (!item) throw Error("Цель больше не на этой сцене");
+    applyTrial(item.metadata, entry);
   });
   const applied: HistoryEntry = entry.action
     ? { ...entry, trial: undefined, action: { ...entry.action, decision: "applied" } }

@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { applyTrial } from "../src/forge/trialConfirmation";
+import { readConditions, toggleCondition } from "../src/forge/conditions";
+import { forge } from "../src/forge/trialRules";
 import { HistoryEntry, isHistoryEntry, isPublicAction, mergeHistory, publicAction } from "../src/forge/history";
 
 const entry = (id: string, timestamp: number): HistoryEntry => ({ id, name: "Player", notation: "2d20kh1+5", total: 17,
@@ -100,4 +103,57 @@ test("An attack and its damage stay separate when a GM confirms or cancels", () 
     assert.deepEqual(mergeHistory(updated, open), updated);
     assert.deepEqual(mergeHistory([final], check), updated);
   }
+});
+
+test("A save-only confirmation changes the condition but never spends the d20 total as HP", () => {
+  const metadata = { [forge + "Z005"]: 20, [forge + "Z042"]: 3 };
+  const save: HistoryEntry = {
+    ...entry("web", 1), actionTarget: "Ашёт",
+    action: { kind: "save", status: "Провал", ability: "ЛОВ", dc: 12, effect: "Опутан" },
+    trial: { hp: 20, temp: 3, targetId: "unit", effect: "Опутан", effectSource: "web" },
+  };
+  const shared = publicAction(save);
+  assert.ok(isPublicAction(shared));
+  assert.equal(shared.trial, undefined);
+  assert.equal(shared.action?.effect, "Опутан");
+  applyTrial(metadata, { ...save, action: { ...save.action!, decision: "cancelled" } });
+  assert.deepEqual(readConditions(metadata), {});
+  applyTrial(metadata, save);
+  assert.deepEqual(readConditions(metadata), { restrained: ["web"] });
+  assert.equal(metadata[forge + "Z005"], 20);
+  assert.equal(metadata[forge + "Z042"], 3);
+});
+
+test("Damage and its condition are committed together after checking current HP", () => {
+  const metadata = { [forge + "Z005"]: 20, [forge + "Z042"]: 3 };
+  const damage: HistoryEntry = {
+    ...entry("psychic", 2), actionTarget: "Ашёт", total: 10,
+    action: { kind: "damage", status: "Урон", effect: "Оглушение", checkId: "save" },
+    trial: { hp: 20, temp: 3, targetId: "unit", effect: "Оглушение", effectSource: "su" },
+  };
+  assert.throws(() => applyTrial({ ...metadata, [forge + "Z005"]: 19 }, damage));
+  assert.deepEqual(readConditions(metadata), {});
+  applyTrial(metadata, damage);
+  assert.equal(metadata[forge + "Z005"], 13);
+  assert.equal(metadata[forge + "Z042"], 0);
+  assert.deepEqual(readConditions(metadata), { stunned: ["su"] });
+  const result = publicAction({ ...damage, action: { ...damage.action!, decision: "applied" } });
+  assert.equal(result.trial, undefined);
+  assert.equal(mergeHistory([result], publicAction(damage))[0].action?.decision, "applied");
+});
+
+test("Successful repeat save removes only the confirmed source", () => {
+  const metadata = { [forge + "Z005"]: 15 };
+  toggleCondition(metadata, "stunned");
+  const save: HistoryEntry = {
+    ...entry("repeat", 3), actionTarget: "Ашёт",
+    action: { kind: "save", status: "Успех", repeat: true, ability: "МДР", dc: 11,
+      effect: "Оглушение", removeEffect: true },
+    trial: { hp: 15, temp: 0, targetId: "unit", effect: "Оглушение", effectSource: "su", removeEffect: true },
+  };
+  applyTrial(metadata, { ...save, trial: { ...save.trial!, removeEffect: false } });
+  assert.deepEqual(readConditions(metadata), { stunned: ["manual", "su"] });
+  applyTrial(metadata, save);
+  assert.deepEqual(readConditions(metadata), { stunned: ["manual"] });
+  assert.equal(metadata[forge + "Z005"], 15);
 });
