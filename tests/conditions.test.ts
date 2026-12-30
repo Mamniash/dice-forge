@@ -91,12 +91,25 @@ test("Map badges follow artwork, respect visibility and remove only the clicked 
   token.position.x += 40;
   const [moved] = conditionLayout([token], 150);
   assert.equal(moved.x, badges[0].x + 40);
+  assert.equal(moved.size, 33);
   for (const cells of [2, 3, 5]) {
     token.scale.x = token.scale.y = cells;
     const [large] = conditionLayout([token], 150);
-    assert.equal(large.size, moved.size);
+    assert.ok(Math.abs(large.size - moved.size * Math.sqrt(cells)) < 1e-8);
     assert.equal(large.radiusX, 75 * cells + large.size * .32);
     assert.equal(badgeAt([large], large)?.id, "grappled");
+  }
+  for (const id of conditionIds) {
+    if (id !== "grappled") toggleCondition(token.metadata, id);
+  }
+  for (const cells of [1, 2, 3, 5]) {
+    token.scale.x = token.scale.y = cells;
+    const crowded = conditionLayout([token], 150);
+    for (const [index, badge] of crowded.entries()) {
+      if (!index) continue;
+      const previous = crowded[index - 1];
+      assert.ok(Math.hypot(previous.x - badge.x, previous.y - badge.y) >= badge.size);
+    }
   }
   token.visible = false;
   assert.deepEqual(conditionLayout([token], 150), []);
