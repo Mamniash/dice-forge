@@ -1,3 +1,4 @@
+import { actorMetadata, withExhaustion } from "./forgeRoll";
 import { applyTrial } from "./trialConfirmation";
 import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
@@ -18,10 +19,11 @@ export function shareAction(entry: HistoryEntry) {
 
 export async function runTrial(plan: RollPlan, request: RollRequest, perform: Perform, publish: (entry: HistoryEntry) => void, gm: boolean) {
   if (request.source !== "com.battle-system.forge") return perform(plan, request);
-  if (!gm) return perform(plan, request);
+  if (!plan.physical.some(die => die.type === "D20")) return perform(plan, request);
+  const actor = request.rollAs || request.playerName;
   let action;
   try {
-    action = actionRule(request.playerName, request.diceNotation);
+    action = actionRule(actor, request.diceNotation);
   } catch (error) {
     const received = request.diceNotation.slice(0, 100);
     const reason = error instanceof Error ? error.message : String(error);
@@ -29,7 +31,11 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     void OBR.notification.show(message, "WARNING");
     throw new Error(message);
   }
-  if (!action) return perform(plan, request);
+  if (!action || !gm || !action.save) {
+    const [items, selected] = await Promise.all([OBR.scene.items.getItems(), OBR.player.getSelection()]);
+    plan = withExhaustion(plan, actorMetadata(items, actor, selected ?? [], request.diceNotation));
+  }
+  if (!action || !gm) return perform(plan, request);
   const targetId = await selectedTarget();
   if (!targetId) throw Error("Сначала выбери цель клавишей E");
   const [target] = await OBR.scene.items.getItems([targetId]);
@@ -43,11 +49,11 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const name = String(m[forge + "name"]);
   const save = Boolean(action.save);
   const saveDice = /^2d20k[hl]1/i.exec(actionNotation(request.diceNotation).trim())?.[0] ?? "1d20";
-  const result = await perform(save ? parseNotation(saveDice + (value < 0 ? "" : "+") + value) : plan, request, "check");
+  const check = save ? withExhaustion(parseNotation(saveDice + (value < 0 ? "" : "+") + value), m) : plan;
+  const result = await perform(check, request, "check");
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;
   const formula = outcome(action, natural, result.totalValue, value);
-  const actor = request.rollAs || request.playerName;
   const label = actor + " · " + action.name;
   const success = action.save && result.totalValue >= action.save.dc;
   const status = save ? (success ? "Успех" : "Провал") : !formula ? "Промах" : isCritical(action, natural) ? "Крит" : "Попадание";

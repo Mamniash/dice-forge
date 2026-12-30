@@ -2,7 +2,7 @@ import type { Image } from "@owlbear-rodeo/sdk";
 import { badgeAt, conditionLayout } from "../src/forge/conditionLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEffect, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
+import { applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
 import { actionRule, forge, health, outcome, saveEffectSource } from "../src/forge/trialRules";
 import { parseNotation } from "../src/forge/notation";
 
@@ -59,7 +59,7 @@ test("Hero falls only on crossing zero, healing removes only automatic unconscio
   assert.deepEqual(readConditions(metadata), { unconscious: ["zero-hp"], prone: ["tail", "zero-hp"] });
   metadata[forge + "Z005"] = 1;
   syncHeroConditions(metadata, 0);
-  assert.deepEqual(readConditions(metadata), { prone: ["tail", "zero-hp"] });
+  assert.deepEqual(readConditions(metadata), { prone: ["tail", "zero-hp"], exhaustionI: ["recovery"] });
   toggleCondition(metadata, "unconscious");
   metadata[forge + "Z005"] = 0;
   syncHeroConditions(metadata, 1);
@@ -182,4 +182,26 @@ test("Repeat saves remove only their own effect on success and never roll damage
   }
   assert.throws(() => actionRule("GM", "1d20{МДР-11:5d6:Оглушение:Повтор}"));
   assert.throws(() => actionRule("GM", "1d20{МДР-11:0:Повтор}"));
+});
+
+test("Recovery increases exhaustion once, at VI HP stay at zero, and an undo is not healing", () => {
+  const metadata = { [forge + "name"]: "Гон", [forge + "Z005"]: 0, [forge + "Z042"]: 5 };
+  syncHeroConditions(metadata, 0);
+  assert.equal(exhaustionPenalty(metadata), 0);
+  for (let level = 1; level <= 6; level++) {
+    metadata[forge + "Z005"] = 4;
+    syncHeroConditions(metadata, 0);
+    assert.equal(exhaustionPenalty(metadata), Math.min(level, 5) * 2);
+    assert.equal(metadata[forge + "Z005"], level === 6 ? 0 : 4);
+    if (level === 6) break;
+    syncHeroConditions(metadata, 4);
+    assert.equal(exhaustionPenalty(metadata), level * 2);
+    metadata[forge + "Z005"] = 0;
+    syncHeroConditions(metadata, 4);
+  }
+  const restored = { [forge + "name"]: "Дон", [forge + "Z005"]: 0 };
+  syncHeroConditions(restored, 7);
+  restored[forge + "Z005"] = 7;
+  syncHeroConditions(restored, 0, true);
+  assert.deepEqual(readConditions(restored), {});
 });

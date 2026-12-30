@@ -1,6 +1,7 @@
 import OBR, { buildPath, Command, Item, PathCommand } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
-import { heroHp, readConditions, syncHeroConditions } from "./conditions";
+import { readConditions, syncHeroConditions, undoKey } from "./conditions";
+import { forge, stat } from "./trialRules";
 import { Badge, conditionLayout } from "./conditionLayout";
 import { conditionArt } from "./conditionIcons";
 
@@ -59,7 +60,7 @@ export async function registerConditions() {
     const scene = ++generation;
     stop?.();
     if (!ready) return;
-    let previous = new Map<string, number>();
+    let previous = new Map<string, { hp: number; undo: unknown }>();
     let initialized = false;
     let current: Item[] = [];
     let latest: Item[] = [];
@@ -110,17 +111,19 @@ export async function registerConditions() {
         pending = true;
         queue = queue.then(redraw).catch(console.error);
       }
-      const next = new Map<string, number>();
-      const changes = new Map<string, number | undefined>();
+      const next = new Map<string, { hp: number; undo: unknown }>();
+      const changes = new Map<string, { before?: number; hp: number; undo: boolean }>();
       for (const token of items) {
         if (token.layer !== "CHARACTER") continue;
-        const hp = heroHp(token.metadata);
-        if (hp === undefined) continue;
-        next.set(token.id, hp);
-        const before = previous.get(token.id);
-        if ((hp === 0 && before !== undefined && before > 0) ||
-            (hp > 0 && readConditions(token.metadata).unconscious?.includes("zero-hp"))) {
-          changes.set(token.id, before);
+        const metadata = token.metadata;
+        const hp = stat(metadata[forge + "Z005"]);
+        if (hp === undefined || !metadata[forge + "name"]) continue;
+        const old = previous.get(token.id);
+        const undo = metadata[undoKey];
+        next.set(token.id, { hp, undo });
+        if ((hp === 0 && old && old.hp > 0) || (hp > 0 && old?.hp === 0) ||
+            (hp > 0 && readConditions(metadata).unconscious?.includes("zero-hp"))) {
+          changes.set(token.id, { before: old?.hp, hp, undo: undo !== old?.undo });
         }
       }
       previous = next;
@@ -128,7 +131,11 @@ export async function registerConditions() {
         queue = queue.then(async () => {
           if (scene !== generation || !gm) return;
           await OBR.scene.items.updateItems([...changes.keys()], tokens => {
-            for (const token of tokens) syncHeroConditions(token.metadata, changes.get(token.id));
+            for (const token of tokens) {
+              const change = changes.get(token.id)!;
+              if (stat(token.metadata[forge + "Z005"]) !== change.hp) continue;
+              syncHeroConditions(token.metadata, change.before, change.undo);
+            }
           });
         }).catch(console.error);
       }

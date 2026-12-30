@@ -33,7 +33,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
 }) {
   const combat = entry.combat!;
   const saves = combat.kind === "saves";
-  const [expanded, setExpanded] = useState(saves);
+  const [expanded, setExpanded] = useState(false);
   const undo = combat.kind === "undo";
   const Icon = saves ? ShieldOutlinedIcon : undo ? UndoIcon : BoltOutlinedIcon;
   const accent = saves ? "primary" : undo ? "success" : "error";

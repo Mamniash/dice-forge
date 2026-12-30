@@ -31,6 +31,7 @@ type Expression =
   | { kind: "binary"; operator: Operator; left: Expression; right: Expression };
 
 export interface RollPlan {
+  d20Penalty?: number;
   notation: string;
   physical: PhysicalDie[];
   rows: { expression: Expression; label?: string; notation: string }[];
@@ -330,11 +331,14 @@ export function evaluateNotation(plan: RollPlan, rollId: string, faces: Record<s
   let totalValue = 0;
   const summaries = plan.rows.map((row) => {
     const start = groups.length;
-    const total = evaluate(row.expression);
+    const rolled = evaluate(row.expression);
+    const penalty = plan.d20Penalty && groups.slice(start).some(group => group.diceType === "d20")
+      ? plan.d20Penalty : 0;
+    const total = rolled - penalty;
     if (!Number.isFinite(total)) throw new Error("Некорректный результат вычисления");
     totalValue += total;
     const values = groups.slice(start).map((g) => `[${g.dice.map((d) => d.kept ? d.value : `(${d.value})`).join(", ")}]`).join(" ");
-    return `${row.label ? `${row.label}: ` : ""}${row.notation}${values ? ` ${values}` : ""} = ${total}`;
+    return `${row.label ? `${row.label}: ` : ""}${row.notation}${penalty ? " − " + penalty : ""}${values ? ` ${values}` : ""} = ${total}`;
   });
   if (!Number.isFinite(totalValue)) throw new Error("Некорректный результат вычисления");
   return { rollId, diceNotation: plan.notation, totalValue, rollSummary: summaries.join(" | "), groups };

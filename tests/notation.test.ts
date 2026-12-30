@@ -1,3 +1,7 @@
+import { actorMetadata, withExhaustion } from "../src/forge/forgeRoll";
+import { toggleCondition } from "../src/forge/conditions";
+import { forge } from "../src/forge/trialRules";
+import type { Item } from "@owlbear-rodeo/sdk";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseNotation, evaluateNotation } from "../src/forge/notation";
@@ -87,4 +91,31 @@ test("Damage carries only the matching settled check with the same visibility", 
   assert.equal(attachCheck(damage, "attack", { ...check, private: true }).previous, undefined);
   assert.equal(attachCheck(damage, "attack", { ...check, transforms: undefined }).previous, undefined);
   assert.throws(() => decodeVisual({ ...paired, private: true }));
+});
+
+test("Forge d20 penalties affect the check only, preserving natural faces and damage", () => {
+  const actor = { [forge + "name"]: "Ашёт" };
+  const target = { [forge + "name"]: "Гон" };
+  toggleCondition(actor, "exhaustionII");
+  toggleCondition(target, "exhaustionV");
+  const items = [{ id: "a", metadata: actor, layer: "CHARACTER" }, { id: "b", metadata: target, layer: "CHARACTER" }] as Item[];
+  const source = actorMetadata(items, "Ашёт", ["b"], "2d20kh1+7");
+  assert.equal(source, actor);
+  const plan = parseNotation("2d20kh1+7, 1d8+4, 2d20kl1+2");
+  const faces = Object.fromEntries(plan.physical.map((d, i) => [d.id, [3, 20, 6, 12, 4][i]]));
+  const result = evaluateNotation(withExhaustion(plan, source), "roll", faces);
+  assert.equal(result.totalValue, 23 + 10 + 2);
+  assert.deepEqual(result.groups.map(g => g.total), [20, 6, 4]);
+  assert.equal(evaluateNotation(plan, "manual", faces).totalValue, 43);
+  assert.equal(evaluateNotation(withExhaustion(parseNotation("1d20+2"), target), "save", { "df-1-0": 8 }).totalValue, 0);
+});
+
+test("Identical actors with different exhaustion need an explicit selection", () => {
+  const name = "Гигантский Скорпион";
+  const first = { [forge + "name"]: name };
+  const second = { [forge + "name"]: name };
+  toggleCondition(first, "exhaustionI");
+  const items = [{ id: "a", metadata: first, layer: "CHARACTER" }, { id: "b", metadata: second, layer: "CHARACTER" }] as Item[];
+  assert.throws(() => actorMetadata(items, name, [], "1d20+4"), /Выдели/);
+  assert.equal(actorMetadata(items, name, ["b"], "1d20+4"), second);
 });

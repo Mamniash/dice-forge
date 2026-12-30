@@ -37,6 +37,7 @@ export type Condition = keyof typeof conditions;
 export const conditionIds = Object.keys(conditions) as Condition[];
 const levels = Object.keys(exhaustionLevels) as Condition[];
 export const conditionKey = getPluginId("conditions");
+export const undoKey = getPluginId("health-undo");
 type State = Partial<Record<Condition, string[]>>;
 type Metadata = Record<string, unknown>;
 
@@ -53,6 +54,11 @@ export function readConditions(metadata: Metadata): State {
   const active = levels.filter(id => state[id]);
   for (const id of active.slice(0, -1)) delete state[id];
   return state;
+}
+
+export function exhaustionPenalty(metadata: Metadata) {
+  const state = readConditions(metadata);
+  return 2 * (levels.findIndex(id => state[id]) + 1);
 }
 
 function add(state: State, id: Condition, source: string) {
@@ -118,15 +124,34 @@ export function heroHp(metadata: Metadata) {
   return stat(metadata[forge + "Z005"]);
 }
 
-export function syncHeroConditions(metadata: Metadata, previous?: number) {
-  const hp = heroHp(metadata);
+export function syncHeroConditions(metadata: Metadata, previous?: number, undo = false) {
+  const hp = stat(metadata[forge + "Z005"]);
+  if (hp === undefined || !metadata[forge + "name"]) return;
   const state = readConditions(metadata);
-  if (hp === 0 && previous !== undefined && previous > 0) {
+  if (hp === 0 && previous !== undefined && previous > 0 && heroHp(metadata) !== undefined) {
+    if (state.exhaustionV?.includes("fatal-exhaustion")) return;
     add(state, "unconscious", "zero-hp");
     add(state, "prone", "zero-hp");
-  } else if (hp !== undefined && hp > 0 && state.unconscious?.includes("zero-hp")) {
-    state.unconscious = state.unconscious.filter(source => source !== "zero-hp");
-    if (!state.unconscious.length) delete state.unconscious;
+  } else if (hp > 0 && (previous === 0 || state.unconscious?.includes("zero-hp"))) {
+    if (state.unconscious) {
+      state.unconscious = state.unconscious.filter(source => source !== "zero-hp");
+      if (!state.unconscious.length) delete state.unconscious;
+    }
+    if (undo && state.prone) {
+      state.prone = state.prone.filter(source => source !== "zero-hp");
+      if (!state.prone.length) delete state.prone;
+    }
+    if (previous === 0 && !undo) {
+      const current = levels.findIndex(id => state[id]);
+      if (current === levels.length - 1) {
+        // Forge displays its death marker at zero HP. The last visible level is V.
+        metadata[forge + "Z005"] = 0;
+        add(state, "exhaustionV", "fatal-exhaustion");
+      } else {
+        if (current >= 0) delete state[levels[current]];
+        add(state, levels[current + 1], "recovery");
+      }
+    }
   } else return;
   store(metadata, state);
 }
