@@ -5,6 +5,9 @@ export interface Badge extends Vector2 {
   id: Condition;
   token: string;
   size: number;
+  angle: number;
+  radiusX: number;
+  radiusY: number;
 }
 
 export function conditionLayout(items: Item[], dpi: number) {
@@ -29,10 +32,12 @@ export function conditionLayout(items: Item[], dpi: number) {
     const size = Math.min(width, height) * Math.min(.22, step * .49);
     ids.forEach((id, index) => {
       const angle = -Math.PI / 2 - 1.2 + step * index;
+      const radiusX = width / 2 + size * .32;
+      const radiusY = height / 2 + size * .32;
       badges.push({
-        id, token: token.id, size,
-        x: x + (width / 2 + size * .32) * Math.cos(angle),
-        y: y + (height / 2 + size * .32) * Math.sin(angle),
+        id, token: token.id, size, angle, radiusX, radiusY,
+        x: x + radiusX * Math.cos(angle),
+        y: y + radiusY * Math.sin(angle),
       });
     });
   }

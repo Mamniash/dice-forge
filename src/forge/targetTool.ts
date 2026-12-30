@@ -125,10 +125,19 @@ async function trackMarkers() {
     refresh();
   });
   refresh();
-  function click(point: { x: number; y: number }) {
+  let firstBadge: string | undefined;
+  function click(point: { x: number; y: number }, double: boolean) {
     if (!gm || !ready) return true;
     const badge = badgeAt(conditionLayout(items, dpi), point);
+    const key = badge && badge.token + "/" + badge.id;
+    if (!double) {
+      firstBadge = key;
+      return !badge;
+    }
+    const previous = firstBadge;
+    firstBadge = undefined;
     if (!badge) return true;
+    if (previous !== key) return false;
     void OBR.scene.items.updateItems([badge.token], ([token]) => {
       if (token) removeCondition(token.metadata, badge.id);
     }).catch(console.warn);
@@ -186,7 +195,8 @@ export async function registerTargetTool() {
       { cursor: "move" },
     ],
     preventDrag: {},
-    onToolClick: (_, event) => click(event.pointerPosition),
+    onToolClick: (_, event) => click(event.pointerPosition, false),
+    onToolDoubleClick: (_, event) => click(event.pointerPosition, true),
     onToolMove: (_, event) => {
       hover = event.target;
       hasPointer = true;

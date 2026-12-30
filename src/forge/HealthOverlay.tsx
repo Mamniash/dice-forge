@@ -1,8 +1,6 @@
 import OBR, { isImage, type Image, type Item, type Vector2 } from "@owlbear-rodeo/sdk";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { healthChanges, replaceHealthNumber, type HealthDelta, type Health } from "./healthChanges";
-import { conditionLayout, Badge } from "./conditionLayout";
-import { conditionIcon } from "./conditionIcons";
 import "./healthOverlay.css";
 
 interface TokenTop extends Vector2 {
@@ -44,8 +42,7 @@ async function tokenTop(token: Item, dpi: number): Promise<TokenTop> {
 export function HealthOverlay() {
   const [numbers, setNumbers] = useState<FloatingNumber[]>([]);
   const layer = useRef<HTMLDivElement>(null);
-  const [badges, setBadges] = useState<Badge[]>([]);
-  const active = numbers.length > 0 || badges.length > 0;
+  const active = numbers.length > 0;
   useEffect(() => {
     let generation = 0;
     let sequence = 0;
@@ -54,22 +51,14 @@ export function HealthOverlay() {
       const scene = ++generation;
       offItems?.();
       setNumbers([]);
-      setBadges([]);
       if (!ready) return;
       let dpi = 0;
-      let latest: Item[] = [];
-      const grid = OBR.scene.grid.getDpi().then(value => {
-        dpi = value;
-        if (scene === generation) setBadges(conditionLayout(latest, dpi));
-        return value;
-      });
+      const grid = OBR.scene.grid.getDpi().then(value => { dpi = value; return value; });
       let previous = new Map<string, Health>();
       let initialized = false;
       const pending = new Map<string, number>();
       function update(items: Item[]) {
         if (scene !== generation) return;
-        latest = items;
-        if (dpi) setBadges(conditionLayout(items, dpi));
         const { current, changes } = healthChanges(previous, items);
         previous = current;
         initialized = true;
@@ -124,12 +113,6 @@ export function HealthOverlay() {
 
   if (!active) return null;
   return <div ref={layer} className="df-health-overlay" aria-hidden="true">
-    {badges.map(badge => (
-      <img key={badge.token + "/" + badge.id} src={conditionIcon(badge.id)} alt=""
-        className="df-condition-badge" style={{
-          "--world-x": badge.x + "px", "--world-y": badge.y + "px", "--token-size": badge.size + "px",
-        } as CSSProperties} />
-    ))}
     {numbers.map(({ id, top, values }) => (
       <div key={id} className="df-health-anchor" style={{
         "--world-x": top.x + "px", "--world-y": top.y + "px", "--token-size": top.size + "px",

@@ -8,16 +8,6 @@
 
 .df-health-overlay[style] { visibility: visible; }
 
-.df-condition-badge {
-  position: absolute;
-  left: calc(var(--origin-x) + var(--zoom) * var(--world-x));
-  top: calc(var(--origin-y) + var(--zoom) * var(--world-y));
-  width: calc(var(--token-size) * var(--zoom));
-  height: calc(var(--token-size) * var(--zoom));
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-}
-
 .df-health-anchor {
   position: absolute;
   display: grid;

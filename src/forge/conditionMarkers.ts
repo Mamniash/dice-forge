@@ -1,6 +1,34 @@
-import OBR, { Item } from "@owlbear-rodeo/sdk";
+import OBR, { buildPath, Command, Item, PathCommand } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
 import { heroHp, readConditions, syncHeroConditions } from "./conditions";
+import { Badge, conditionLayout } from "./conditionLayout";
+import { conditionColor, paths } from "./conditionIcons";
+
+const marker = getPluginId("condition-icon");
+const circle: PathCommand[] = [
+  [Command.MOVE, 15, 0],
+  [Command.CUBIC, 15, 8.28, 8.28, 15, 0, 15],
+  [Command.CUBIC, -8.28, 15, -15, 8.28, -15, 0],
+  [Command.CUBIC, -15, -8.28, -8.28, -15, 0, -15],
+  [Command.CUBIC, 8.28, -15, 15, -8.28, 15, 0],
+  [Command.CLOSE],
+];
+
+function buildBadge(badge: Badge, key: string) {
+  const scale = badge.size / 32;
+  const color = conditionColor(badge.id);
+  const path = (part: string, z: number) => buildPath()
+    .position({ x: badge.x, y: badge.y }).scale({ x: scale, y: scale })
+    .layer("POINTER").attachedTo(badge.token).disableAttachmentBehavior(["ROTATION", "COPY"])
+    .locked(true).disableHit(true).disableAutoZIndex(true).zIndex(z)
+    .strokeColor(color).strokeOpacity(1).metadata({ [marker]: key + part });
+  const symbol = paths[badge.id].map(([op, ...points]) =>
+    [op, ...points.map(n => n - 12)] as PathCommand);
+  return [
+    path("/base", 10).commands(circle).fillColor("#222638").fillOpacity(1).strokeWidth(1.5).build(),
+    path("/symbol", 11).commands(symbol).fillOpacity(0).strokeWidth(2.1).build(),
+  ];
+}
 
 export async function registerConditions() {
   await OBR.contextMenu.create({
@@ -32,11 +60,53 @@ export async function registerConditions() {
     if (!ready) return;
     let previous = new Map<string, number>();
     let initialized = false;
-    let queue = Promise.resolve();
+    let current: Item[] = [];
+    let latest: Item[] = [];
+    let dpi = 0;
+    let pending = false;
+    let queue = Promise.all([
+      OBR.scene.grid.getDpi(), OBR.scene.local.getItems(item => item.metadata[marker] !== undefined),
+    ]).then(([value, stale]) => { dpi = value; current = stale; }).catch(console.error);
+
+    async function redraw() {
+      pending = false;
+      if (scene !== generation || !dpi) return;
+      const wanted = new Map<string, Badge>();
+      for (const badge of conditionLayout(latest, dpi)) {
+        // The attachment follows position changes, including in-progress drags.
+        const key = [badge.token, badge.id, badge.angle, badge.size, badge.radiusX, badge.radiusY].join("/");
+        wanted.set(key, badge);
+      }
+      const existing = new Map(current.map(item => [String(item.metadata[marker]), item]));
+      const add: Item[] = [];
+      const keep = new Set<string>();
+      for (const [key, badge] of wanted) {
+        const base = existing.get(key + "/base");
+        const symbol = existing.get(key + "/symbol");
+        if (base && symbol) {
+          keep.add(base.id);
+          keep.add(symbol.id);
+        } else add.push(...buildBadge(badge, key));
+      }
+      const remove = current.filter(item => !keep.has(item.id));
+      if (remove.length) {
+        await OBR.scene.local.deleteItems(remove.map(item => item.id));
+        current = current.filter(item => keep.has(item.id));
+      }
+      if (scene === generation && add.length) {
+        await OBR.scene.local.addItems(add);
+        current.push(...add);
+      }
+    }
 
     function update(items: Item[]) {
       if (scene !== generation) return;
       initialized = true;
+      latest = items;
+      if (!pending) {
+        pending = true;
+        queue = queue.then(redraw).catch(console.error);
+      }
       const next = new Map<string, number>();
       const changes = new Map<string, number | undefined>();
       for (const token of items) {
