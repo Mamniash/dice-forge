@@ -2,7 +2,7 @@ import OBR, { buildPath, Command, Item, PathCommand } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
 import { heroHp, readConditions, syncHeroConditions } from "./conditions";
 import { Badge, conditionLayout } from "./conditionLayout";
-import { conditionColor, paths } from "./conditionIcons";
+import { conditionArt } from "./conditionIcons";
 
 const marker = getPluginId("condition-icon");
 const circle: PathCommand[] = [
@@ -16,17 +16,18 @@ const circle: PathCommand[] = [
 
 function buildBadge(badge: Badge, key: string) {
   const scale = badge.size / 32;
-  const color = conditionColor(badge.id);
+  const { background, color, accent, body, detail } = conditionArt(badge.id);
   const path = (part: string, z: number) => buildPath()
     .position({ x: badge.x, y: badge.y }).scale({ x: scale, y: scale })
     .layer("POINTER").attachedTo(badge.token).disableAttachmentBehavior(["ROTATION", "COPY"])
     .locked(true).disableHit(true).disableAutoZIndex(true).zIndex(z)
     .strokeColor(color).strokeOpacity(1).metadata({ [marker]: key + part });
-  const symbol = paths[badge.id].map(([op, ...points]) =>
+  const symbol = (commands: PathCommand[]) => commands.map(([op, ...points]) =>
     [op, ...points.map(n => n - 12)] as PathCommand);
   return [
-    path("/base", 10).commands(circle).fillColor("#222638").fillOpacity(1).strokeWidth(1.5).build(),
-    path("/symbol", 11).commands(symbol).fillOpacity(0).strokeWidth(2.1).build(),
+    path("/base", 10).commands(circle).fillColor(background).fillOpacity(1).strokeWidth(1.5).build(),
+    path("/symbol", 11).commands(symbol(body)).fillRule("evenodd").fillColor(color).strokeOpacity(0).build(),
+    path("/detail", 12).commands(symbol(detail)).fillRule("evenodd").fillColor(accent).strokeOpacity(0).build(),
   ];
 }
 
@@ -44,7 +45,7 @@ export async function registerConditions() {
       await OBR.popover.open({
         id: getPluginId("condition-panel"),
         url: "/background.html?view=conditions&token=" + encodeURIComponent(items[0].id),
-        width: 236, height: 192, hidePaper: true,
+        width: 344, height: 412, hidePaper: true,
         anchorReference: "POSITION", anchorPosition: { left: x + 8, top: y },
         transformOrigin: { horizontal: "LEFT", vertical: "CENTER" },
       });
@@ -83,9 +84,11 @@ export async function registerConditions() {
       for (const [key, badge] of wanted) {
         const base = existing.get(key + "/base");
         const symbol = existing.get(key + "/symbol");
-        if (base && symbol) {
+        const detail = existing.get(key + "/detail");
+        if (base && symbol && detail) {
           keep.add(base.id);
           keep.add(symbol.id);
+          keep.add(detail.id);
         } else add.push(...buildBadge(badge, key));
       }
       const remove = current.filter(item => !keep.has(item.id));

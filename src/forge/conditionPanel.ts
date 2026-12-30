@@ -13,12 +13,11 @@ export async function showConditions() {
   let writes = Promise.resolve();
   const buttons = conditionIds.map(condition => {
     const button = document.createElement("button");
-    button.title = conditions[condition];
-    button.setAttribute("aria-label", button.title);
+
     const icon = document.createElement("img");
     icon.src = conditionIcon(condition);
     icon.alt = "";
-    button.append(icon);
+    button.append(icon, conditions[condition]);
     root.append(button);
     button.onclick = () => {
       writes = writes.then(() => OBR.scene.items.updateItems([id], ([token]) => {
@@ -28,6 +27,7 @@ export async function showConditions() {
     return button;
   });
 
+  OBR.player.onChange(player => { if (player.role !== "GM") void close(); });
   let initialized = false;
   function refresh(items: Item[]) {
     initialized = true;

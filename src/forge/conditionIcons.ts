@@ -1,309 +1,224 @@
 import { Command, PathCommand } from "@owlbear-rodeo/sdk";
 import { Condition } from "./conditions";
 
-// Both renderers use the same paths in a 24-unit coordinate system.
-export const paths: Record<Condition, PathCommand[]> = {
-  prone: [
-    [Command.MOVE, 3.0, 19.0],
-    [Command.LINE, 21.0, 19.0],
-    [Command.MOVE, 6.0, 13.0],
-    [Command.CUBIC, 5.97, 11.91, 5.07, 11.04, 3.98, 11.05],
-    [Command.CUBIC, 2.88, 11.06, 2.0, 11.96, 2.0, 13.05],
-    [Command.CUBIC, 2.0, 14.14, 2.88, 15.04, 3.98, 15.05],
-    [Command.CUBIC, 5.07, 15.06, 5.97, 14.19, 6.0, 13.1],
-    [Command.MOVE, 8.0, 13.0],
-    [Command.LINE, 14.0, 14.0],
-    [Command.LINE, 17.0, 10.0],
-    [Command.LINE, 21.0, 15.0],
-    [Command.MOVE, 10.0, 14.0],
-    [Command.LINE, 8.0, 17.0],
+const { MOVE: M, LINE: L, CUBIC: C, QUAD: Q, CLOSE: Z } = Command;
+type Artwork = [background: string, color: string, accent: string, body: PathCommand[], detail: PathCommand[]];
+
+// The panel and the native map paths share the same 24-unit drawings.
+const artwork: Record<Condition, Artwork> = {
+  prone: ["#275c98", "#a7eaff", "#ffe292",
+    [
+      [M, 2, 19], [L, 22, 19], [L, 22, 21], [L, 2, 21], [L, 2, 19], [Z],
+      [M, 8, 12], [L, 14, 13], [L, 17, 9], [L, 22, 15], [L, 20, 17], [L, 17, 13], [L, 15, 17], [L, 7, 17], [L, 8, 12], [Z],
+    ],
+    [
+      [M, 2, 12], [C, 2, 13.66, 3.34, 15, 5, 15], [C, 6.66, 15, 8, 13.66, 8, 12], [C, 8, 10.34, 6.66, 9, 5, 9], [C, 3.34, 9, 2, 10.34, 2, 12],
+      [M, 10, 2], [L, 14, 2], [L, 12, 7], [L, 15, 7], [L, 12, 11], [L, 8, 7], [L, 11, 7], [L, 10, 2], [Z],
+    ],
   ],
-  grappled: [
-    [Command.MOVE, 9.0, 15.0],
-    [Command.LINE, 15.0, 9.0],
-    [Command.MOVE, 10.0, 7.0],
-    [Command.LINE, 13.0, 4.0],
-    [Command.CUBIC, 14.99, 2.51, 17.78, 2.71, 19.54, 4.46],
-    [Command.CUBIC, 21.29, 6.22, 21.49, 9.01, 20.0, 11.0],
-    [Command.LINE, 17.0, 14.0],
-    [Command.MOVE, 14.0, 17.0],
-    [Command.LINE, 11.0, 20.0],
-    [Command.CUBIC, 9.01, 21.49, 6.22, 21.29, 4.46, 19.54],
-    [Command.CUBIC, 2.71, 17.78, 2.51, 14.99, 4.0, 13.0],
-    [Command.LINE, 7.0, 10.0],
+  grappled: ["#613d93", "#d3b6ff", "#fff0b4",
+    [
+      [M, 8, 5], [L, 12, 2], [C, 19, -2, 26, 6, 21, 12], [L, 17, 16], [L, 14, 13], [L, 18, 9], [C, 20, 6, 17, 3, 14, 5], [L, 11, 8], [L, 8, 5], [Z],
+      [M, 16, 19], [L, 12, 22], [C, 5, 26, -2, 18, 3, 12], [L, 7, 8], [L, 10, 11], [L, 6, 15], [C, 4, 18, 7, 21, 10, 19], [L, 13, 16], [L, 16, 19], [Z],
+    ],
+    [
+      [M, 6, 15], [L, 15, 6], [L, 18, 9], [L, 9, 18], [L, 6, 15], [Z],
+    ],
   ],
-  restrained: [
-    [Command.MOVE, 5.0, 5.0],
-    [Command.LINE, 19.0, 19.0],
-    [Command.MOVE, 5.0, 12.0],
-    [Command.LINE, 12.0, 19.0],
-    [Command.MOVE, 12.0, 5.0],
-    [Command.LINE, 19.0, 12.0],
-    [Command.MOVE, 19.0, 5.0],
-    [Command.LINE, 5.0, 19.0],
-    [Command.MOVE, 12.0, 5.0],
-    [Command.LINE, 5.0, 12.0],
-    [Command.MOVE, 19.0, 12.0],
-    [Command.LINE, 12.0, 19.0],
+  restrained: ["#166b76", "#68efd4", "#e9ffcf",
+    [
+      [M, 3, 3], [L, 21, 21], [L, 19, 23], [L, 1, 5], [L, 3, 3], [Z],
+      [M, 10, 2], [L, 22, 14], [L, 20, 16], [L, 8, 4], [L, 10, 2], [Z],
+      [M, 2, 10], [L, 14, 22], [L, 12, 24], [L, 0, 12], [L, 2, 10], [Z],
+    ],
+    [
+      [M, 21, 3], [L, 3, 21], [L, 1, 19], [L, 19, 1], [L, 21, 3], [Z],
+      [M, 14, 2], [L, 2, 14], [L, 0, 12], [L, 12, 0], [L, 14, 2], [Z],
+      [M, 22, 10], [L, 10, 22], [L, 8, 20], [L, 20, 8], [L, 22, 10], [Z],
+    ],
   ],
-  stunned: [
-    [Command.MOVE, 3.0, 12.0],
-    [Command.CUBIC, 3.0, 7.0, 8.0, 3.0, 13.0, 3.0],
-    [Command.CUBIC, 18.0, 3.0, 21.0, 7.0, 21.0, 11.0],
-    [Command.CUBIC, 21.0, 15.0, 17.0, 18.0, 13.0, 18.0],
-    [Command.CUBIC, 9.0, 18.0, 6.0, 15.0, 6.0, 12.0],
-    [Command.CUBIC, 6.0, 9.0, 8.0, 7.0, 11.0, 7.0],
-    [Command.CUBIC, 14.0, 7.0, 16.0, 9.0, 16.0, 11.0],
-    [Command.CUBIC, 16.0, 13.0, 14.0, 15.0, 12.0, 14.0],
-    [Command.CUBIC, 10.0, 13.0, 10.0, 11.0, 12.0, 11.0],
-    [Command.MOVE, 5.0, 18.0],
-    [Command.LINE, 3.0, 21.0],
-    [Command.MOVE, 10.0, 20.0],
-    [Command.LINE, 10.0, 22.0],
+  stunned: ["#993d65", "#ffafbf", "#ffde69",
+    [
+      [M, 2, 15], [Q, 12, 23, 22, 15], [Q, 12, 27, 2, 15],
+      [M, 5, 10], [L, 7, 13], [L, 3, 13], [L, 5, 10], [Z],
+      [M, 19, 10], [L, 21, 13], [L, 17, 13], [L, 19, 10], [Z],
+    ],
+    [
+      [M, 12, 0], [L, 14, 5], [L, 20, 5], [L, 15, 9], [L, 17, 15], [L, 12, 11], [L, 7, 15], [L, 9, 9], [L, 4, 5], [L, 10, 5], [L, 12, 0], [Z],
+    ],
   ],
-  unconscious: [
-    [Command.MOVE, 4.0, 5.0],
-    [Command.LINE, 11.0, 5.0],
-    [Command.LINE, 4.0, 12.0],
-    [Command.LINE, 11.0, 12.0],
-    [Command.MOVE, 13.0, 13.0],
-    [Command.LINE, 20.0, 13.0],
-    [Command.LINE, 13.0, 20.0],
-    [Command.LINE, 20.0, 20.0],
+  unconscious: ["#323d80", "#a6ceff", "#f6ed99",
+    [
+      [M, 2, 13], [L, 11, 13], [L, 6, 20], [L, 11, 20], [L, 11, 22], [L, 2, 22], [L, 7, 15], [L, 2, 15], [L, 2, 13], [Z],
+      [M, 10, 2], [L, 21, 2], [L, 15, 10], [L, 21, 10], [L, 21, 13], [L, 10, 13], [L, 16, 5], [L, 10, 5], [L, 10, 2], [Z],
+    ],
+    [
+      [M, 3, 3], [L, 4, 6], [L, 7, 7], [L, 4, 8], [L, 3, 11], [L, 2, 8], [L, 0, 7], [L, 2, 6], [L, 3, 3], [Z],
+      [M, 18, 15], [Q, 13, 23, 22, 20], [Q, 16, 25, 14, 19], [Q, 14, 16, 18, 15],
+    ],
   ],
-  incapacitated: [
-    [Command.MOVE, 5.0, 8.0],
-    [Command.LINE, 19.0, 8.0],
-    [Command.LINE, 19.0, 16.0],
-    [Command.LINE, 5.0, 16.0],
-    [Command.LINE, 5.0, 8.0],
-    [Command.CLOSE],
-    [Command.MOVE, 3.0, 12.0],
-    [Command.LINE, 5.0, 12.0],
-    [Command.MOVE, 19.0, 12.0],
-    [Command.LINE, 21.0, 12.0],
-    [Command.MOVE, 8.0, 12.0],
-    [Command.LINE, 10.0, 12.0],
+  incapacitated: ["#735237", "#ffba67", "#fff3c9",
+    [
+      [M, 3, 6], [L, 21, 6], [L, 21, 18], [L, 3, 18], [L, 3, 6], [Z],
+      [M, 21, 9], [L, 23, 9], [L, 23, 15], [L, 21, 15], [L, 21, 9], [Z],
+    ],
+    [
+      [M, 6, 9], [L, 9, 9], [L, 9, 15], [L, 6, 15], [L, 6, 9], [Z],
+      [M, 11, 9], [L, 14, 9], [L, 14, 15], [L, 11, 15], [L, 11, 9], [Z],
+    ],
   ],
-  paralyzed: [
-    [Command.MOVE, 4.0, 7.0],
-    [Command.LINE, 20.0, 7.0],
-    [Command.MOVE, 4.0, 17.0],
-    [Command.LINE, 20.0, 17.0],
-    [Command.MOVE, 7.0, 4.0],
-    [Command.LINE, 7.0, 20.0],
-    [Command.MOVE, 17.0, 4.0],
-    [Command.LINE, 17.0, 20.0],
-    [Command.MOVE, 10.0, 12.0],
-    [Command.LINE, 14.0, 12.0],
+  paralyzed: ["#623f9e", "#c79aff", "#ffe385",
+    [
+      [M, 3, 6], [L, 21, 6], [L, 21, 21], [L, 3, 21], [L, 3, 6], [Z],
+      [M, 6, 2], [L, 9, 2], [L, 9, 5], [L, 6, 5], [L, 6, 2], [Z],
+      [M, 15, 2], [L, 18, 2], [L, 18, 5], [L, 15, 5], [L, 15, 2], [Z],
+    ],
+    [
+      [M, 13, 4], [L, 6, 13], [L, 11, 13], [L, 10, 20], [L, 18, 10], [L, 13, 10], [L, 13, 4], [Z],
+    ],
   ],
-  petrified: [
-    [Command.MOVE, 3.0, 19.0],
-    [Command.LINE, 6.0, 7.0],
-    [Command.LINE, 14.0, 3.0],
-    [Command.LINE, 21.0, 11.0],
-    [Command.LINE, 19.0, 20.0],
-    [Command.LINE, 5.0, 20.0],
-    [Command.LINE, 3.0, 19.0],
-    [Command.CLOSE],
-    [Command.MOVE, 6.0, 7.0],
-    [Command.LINE, 13.0, 13.0],
-    [Command.LINE, 21.0, 11.0],
-    [Command.MOVE, 13.0, 13.0],
-    [Command.LINE, 11.0, 20.0],
+  petrified: ["#46536a", "#b0c1d9", "#e4e9fc",
+    [
+      [M, 2, 19], [L, 5, 7], [L, 13, 2], [L, 21, 9], [L, 22, 19], [L, 17, 22], [L, 6, 22], [L, 2, 19], [Z],
+    ],
+    [
+      [M, 5, 7], [L, 13, 2], [L, 21, 9], [L, 12, 12], [L, 5, 7], [Z],
+      [M, 12, 12], [L, 9, 22], [L, 6, 22], [L, 2, 19], [L, 12, 12], [Z],
+    ],
   ],
-  blinded: [
-    [Command.MOVE, 2.0, 12.0],
-    [Command.QUAD, 12.0, -2.0, 22.0, 12.0],
-    [Command.QUAD, 12.0, 26.0, 2.0, 12.0],
-    [Command.MOVE, 12.0, 9.0],
-    [Command.CUBIC, 10.35, 9.03, 9.04, 10.38, 9.05, 12.02],
-    [Command.CUBIC, 9.06, 13.67, 10.4, 15.0, 12.05, 15.0],
-    [Command.CUBIC, 13.7, 15.0, 15.04, 13.67, 15.05, 12.02],
-    [Command.CUBIC, 15.06, 10.38, 13.75, 9.03, 12.1, 9.0],
-    [Command.MOVE, 3.0, 3.0],
-    [Command.LINE, 21.0, 21.0],
+  blinded: ["#37528a", "#adf2ff", "#ff8a86",
+    [
+      [M, 1, 12], [Q, 12, -4, 23, 12], [Q, 12, 28, 1, 12],
+      [M, 12, 7], [C, 9.24, 7, 7, 9.24, 7, 12], [C, 7, 14.76, 9.24, 17, 12, 17], [C, 14.76, 17, 17, 14.76, 17, 12], [C, 17, 9.24, 14.76, 7, 12, 7],
+    ],
+    [
+      [M, 2, 5], [L, 5, 2], [L, 22, 19], [L, 19, 22], [L, 2, 5], [Z],
+    ],
   ],
-  deafened: [
-    [Command.MOVE, 5.0, 10.0],
-    [Command.CUBIC, 5.0, 6.13, 8.13, 3.0, 12.0, 3.0],
-    [Command.CUBIC, 15.87, 3.0, 19.0, 6.13, 19.0, 10.0],
-    [Command.CUBIC, 19.0, 14.0, 14.0, 15.0, 14.0, 19.0],
-    [Command.CUBIC, 14.0, 23.0, 8.0, 22.0, 8.0, 19.0],
-    [Command.MOVE, 9.0, 10.0],
-    [Command.CUBIC, 9.0, 8.34, 10.34, 7.0, 12.0, 7.0],
-    [Command.CUBIC, 13.66, 7.0, 15.0, 8.34, 15.0, 10.0],
-    [Command.MOVE, 3.0, 3.0],
-    [Command.LINE, 21.0, 21.0],
+  deafened: ["#704685", "#ffcfb0", "#ff7789",
+    [
+      [M, 4, 10], [C, 4, 0, 20, -1, 20, 9], [C, 20, 15, 15, 15, 14, 20], [Q, 9, 25, 6, 18], [L, 9, 16], [Q, 11, 20, 12, 16], [C, 14, 12, 17, 13, 17, 9], [C, 17, 3, 7, 3, 7, 10], [L, 4, 10], [Z],
+      [M, 9, 10], [Q, 12, 4, 15, 10], [L, 12, 13], [L, 9, 10], [Z],
+    ],
+    [
+      [M, 2, 5], [L, 5, 2], [L, 22, 19], [L, 19, 22], [L, 2, 5], [Z],
+    ],
   ],
-  frightened: [
-    [Command.MOVE, 12.0, 2.0],
-    [Command.CUBIC, 6.49, 2.03, 2.04, 6.51, 2.05, 12.02],
-    [Command.CUBIC, 2.06, 17.54, 6.54, 22.0, 12.05, 22.0],
-    [Command.CUBIC, 17.56, 22.0, 22.04, 17.54, 22.05, 12.02],
-    [Command.CUBIC, 22.06, 6.51, 17.61, 2.03, 12.1, 2.0],
-    [Command.MOVE, 7.0, 8.0],
-    [Command.LINE, 9.0, 10.0],
-    [Command.MOVE, 17.0, 8.0],
-    [Command.LINE, 15.0, 10.0],
-    [Command.MOVE, 12.0, 13.0],
-    [Command.CUBIC, 10.91, 13.04, 10.04, 14.39, 10.05, 16.04],
-    [Command.CUBIC, 10.06, 17.68, 10.96, 19.0, 12.05, 19.0],
-    [Command.CUBIC, 13.14, 19.0, 14.04, 17.68, 14.05, 16.04],
-    [Command.CUBIC, 14.06, 14.39, 13.19, 13.04, 12.1, 13.0],
+  frightened: ["#185f75", "#8de3ed", "#fff3cc",
+    [
+      [M, 4, 21], [L, 4, 10], [C, 4, 0, 20, 0, 20, 10], [L, 20, 21], [L, 16, 18], [L, 12, 21], [L, 8, 18], [L, 4, 21], [Z],
+    ],
+    [
+      [M, 6, 8], [L, 11, 10], [L, 8, 13], [L, 6, 8], [Z],
+      [M, 18, 8], [L, 13, 10], [L, 16, 13], [L, 18, 8], [Z],
+      [M, 12, 13], [C, 10.9, 13, 10, 14.34, 10, 16], [C, 10, 17.66, 10.9, 19, 12, 19], [C, 13.1, 19, 14, 17.66, 14, 16], [C, 14, 14.34, 13.1, 13, 12, 13],
+    ],
   ],
-  charmed: [
-    [Command.MOVE, 12.0, 20.0],
-    [Command.LINE, 5.0, 13.0],
-    [Command.CUBIC, -2.0, 5.0, 8.0, 1.0, 12.0, 8.0],
-    [Command.CUBIC, 16.0, 1.0, 26.0, 5.0, 19.0, 13.0],
-    [Command.LINE, 12.0, 20.0],
-    [Command.CLOSE],
+  charmed: ["#a43265", "#ff82a4", "#ffe7c4",
+    [
+      [M, 12, 22], [L, 3, 13], [C, -3, 5, 7, -1, 12, 6], [C, 17, -1, 27, 5, 21, 13], [L, 12, 22], [Z],
+    ],
+    [
+      [M, 4, 9], [Q, 4, 5, 9, 6], [L, 7, 8], [L, 6, 11], [L, 4, 9], [Z],
+      [M, 16, 8], [L, 17, 11], [L, 20, 12], [L, 17, 13], [L, 16, 16], [L, 15, 13], [L, 12, 12], [L, 15, 11], [L, 16, 8], [Z],
+    ],
   ],
-  poisoned: [
-    [Command.MOVE, 8.0, 3.0],
-    [Command.LINE, 16.0, 3.0],
-    [Command.MOVE, 10.0, 3.0],
-    [Command.LINE, 10.0, 9.0],
-    [Command.LINE, 4.0, 18.0],
-    [Command.QUAD, 3.0, 21.0, 6.0, 21.0],
-    [Command.LINE, 18.0, 21.0],
-    [Command.QUAD, 21.0, 21.0, 20.0, 18.0],
-    [Command.LINE, 14.0, 9.0],
-    [Command.LINE, 14.0, 3.0],
-    [Command.MOVE, 7.0, 14.0],
-    [Command.LINE, 17.0, 14.0],
-    [Command.MOVE, 10.0, 17.0],
-    [Command.LINE, 11.0, 17.0],
+  poisoned: ["#326623", "#9ee554", "#e5ffc6",
+    [
+      [M, 8, 2], [L, 16, 2], [L, 16, 5], [L, 14, 5], [L, 14, 9], [L, 21, 19], [Q, 22, 22, 18, 22], [L, 6, 22], [Q, 2, 22, 3, 19], [L, 10, 9], [L, 10, 5], [L, 8, 5], [L, 8, 2], [Z],
+    ],
+    [
+      [M, 7, 16], [Q, 11, 13, 17, 16], [L, 19, 20], [L, 5, 20], [L, 7, 16], [Z],
+      [M, 12, 8], [C, 11.45, 8, 11, 8.45, 11, 9], [C, 11, 9.55, 11.45, 10, 12, 10], [C, 12.55, 10, 13, 9.55, 13, 9], [C, 13, 8.45, 12.55, 8, 12, 8],
+    ],
   ],
-  invisible: [
-    [Command.MOVE, 3.0, 12.0],
-    [Command.LINE, 6.0, 8.0],
-    [Command.MOVE, 9.0, 6.0],
-    [Command.LINE, 12.0, 5.0],
-    [Command.LINE, 15.0, 6.0],
-    [Command.MOVE, 18.0, 8.0],
-    [Command.LINE, 21.0, 12.0],
-    [Command.MOVE, 3.0, 12.0],
-    [Command.LINE, 6.0, 16.0],
-    [Command.MOVE, 9.0, 18.0],
-    [Command.LINE, 12.0, 19.0],
-    [Command.LINE, 15.0, 18.0],
-    [Command.MOVE, 18.0, 16.0],
-    [Command.LINE, 21.0, 12.0],
-    [Command.MOVE, 12.0, 10.0],
-    [Command.CUBIC, 10.91, 10.03, 10.04, 10.93, 10.05, 12.02],
-    [Command.CUBIC, 10.06, 13.12, 10.96, 14.0, 12.05, 14.0],
-    [Command.CUBIC, 13.14, 14.0, 14.04, 13.12, 14.05, 12.02],
-    [Command.CUBIC, 14.06, 10.93, 13.19, 10.03, 12.1, 10.0],
+  invisible: ["#365b78", "#87cfee", "#e0f8ff",
+    [
+      [M, 2, 12], [L, 6, 7], [L, 8, 9], [L, 5, 12], [L, 8, 15], [L, 6, 17], [L, 2, 12], [Z],
+      [M, 22, 12], [L, 18, 7], [L, 16, 9], [L, 19, 12], [L, 16, 15], [L, 18, 17], [L, 22, 12], [Z],
+      [M, 9, 5], [L, 15, 5], [L, 15, 8], [L, 9, 8], [L, 9, 5], [Z],
+      [M, 9, 16], [L, 15, 16], [L, 15, 19], [L, 9, 19], [L, 9, 16], [Z],
+    ],
+    [
+      [M, 12, 9], [C, 10.34, 9, 9, 10.34, 9, 12], [C, 9, 13.66, 10.34, 15, 12, 15], [C, 13.66, 15, 15, 13.66, 15, 12], [C, 15, 10.34, 13.66, 9, 12, 9],
+    ],
   ],
-  exhaustion: [
-    [Command.MOVE, 5.0, 5.0],
-    [Command.LINE, 12.0, 11.0],
-    [Command.LINE, 19.0, 5.0],
-    [Command.MOVE, 5.0, 13.0],
-    [Command.LINE, 12.0, 19.0],
-    [Command.LINE, 19.0, 13.0],
+  exhaustion: ["#894621", "#ffb250", "#ffe9a7",
+    [
+      [M, 2, 4], [L, 22, 4], [L, 22, 7], [L, 2, 7], [L, 2, 4], [Z],
+      [M, 2, 17], [L, 22, 17], [L, 22, 20], [L, 2, 20], [L, 2, 17], [Z],
+      [M, 5, 7], [L, 19, 7], [L, 12, 12], [L, 19, 17], [L, 5, 17], [L, 12, 12], [L, 5, 7], [Z],
+    ],
+    [
+      [M, 7, 7], [L, 17, 7], [L, 12, 10], [L, 7, 7], [Z],
+      [M, 7, 17], [L, 12, 14], [L, 17, 17], [L, 7, 17], [Z],
+    ],
   ],
-  dead: [
-    [Command.MOVE, 7.0, 16.0],
-    [Command.QUAD, 3.0, 15.0, 3.0, 10.0],
-    [Command.CUBIC, 3.0, 5.58, 7.03, 2.0, 12.0, 2.0],
-    [Command.CUBIC, 16.97, 2.0, 21.0, 5.58, 21.0, 10.0],
-    [Command.QUAD, 21.0, 15.0, 17.0, 16.0],
-    [Command.LINE, 17.0, 20.0],
-    [Command.LINE, 7.0, 20.0],
-    [Command.LINE, 7.0, 16.0],
-    [Command.CLOSE],
-    [Command.MOVE, 9.0, 10.0],
-    [Command.CUBIC, 8.46, 10.03, 8.04, 10.48, 8.05, 11.02],
-    [Command.CUBIC, 8.06, 11.57, 8.51, 12.0, 9.05, 12.0],
-    [Command.CUBIC, 9.59, 12.0, 10.04, 11.57, 10.05, 11.02],
-    [Command.CUBIC, 10.06, 10.48, 9.64, 10.03, 9.1, 10.0],
-    [Command.MOVE, 15.0, 10.0],
-    [Command.CUBIC, 14.46, 10.03, 14.04, 10.48, 14.05, 11.02],
-    [Command.CUBIC, 14.06, 11.57, 14.51, 12.0, 15.05, 12.0],
-    [Command.CUBIC, 15.59, 12.0, 16.04, 11.57, 16.05, 11.02],
-    [Command.CUBIC, 16.06, 10.48, 15.64, 10.03, 15.1, 10.0],
-    [Command.MOVE, 12.0, 17.0],
-    [Command.LINE, 12.0, 20.0],
+  dead: ["#702d42", "#eee3d7", "#7e3349",
+    [
+      [M, 3, 11], [C, 3, -2, 21, -2, 21, 11], [Q, 21, 15, 17, 16], [L, 17, 21], [L, 7, 21], [L, 7, 16], [Q, 3, 15, 3, 11],
+    ],
+    [
+      [M, 8, 8], [C, 6.9, 8, 6, 8.9, 6, 10], [C, 6, 11.1, 6.9, 12, 8, 12], [C, 9.1, 12, 10, 11.1, 10, 10], [C, 10, 8.9, 9.1, 8, 8, 8],
+      [M, 16, 8], [C, 14.9, 8, 14, 8.9, 14, 10], [C, 14, 11.1, 14.9, 12, 16, 12], [C, 17.1, 12, 18, 11.1, 18, 10], [C, 18, 8.9, 17.1, 8, 16, 8],
+      [M, 12, 12], [L, 14, 15], [L, 10, 15], [L, 12, 12], [Z],
+      [M, 9, 18], [L, 11, 18], [L, 11, 21], [L, 9, 21], [L, 9, 18], [Z],
+      [M, 13, 18], [L, 15, 18], [L, 15, 21], [L, 13, 21], [L, 13, 18], [Z],
+    ],
   ],
-  concentration: [
-    [Command.MOVE, 12.0, 5.0],
-    [Command.CUBIC, 8.14, 5.03, 5.04, 8.17, 5.05, 12.02],
-    [Command.CUBIC, 5.06, 15.88, 8.19, 19.0, 12.05, 19.0],
-    [Command.CUBIC, 15.91, 19.0, 19.04, 15.88, 19.05, 12.02],
-    [Command.CUBIC, 19.06, 8.17, 15.96, 5.03, 12.1, 5.0],
-    [Command.MOVE, 12.0, 2.0],
-    [Command.LINE, 12.0, 7.0],
-    [Command.MOVE, 12.0, 17.0],
-    [Command.LINE, 12.0, 22.0],
-    [Command.MOVE, 2.0, 12.0],
-    [Command.LINE, 7.0, 12.0],
-    [Command.MOVE, 17.0, 12.0],
-    [Command.LINE, 22.0, 12.0],
-    [Command.MOVE, 12.0, 11.0],
-    [Command.CUBIC, 11.46, 11.03, 11.04, 11.48, 11.05, 12.02],
-    [Command.CUBIC, 11.06, 12.57, 11.51, 13.0, 12.05, 13.0],
-    [Command.CUBIC, 12.59, 13.0, 13.04, 12.57, 13.05, 12.02],
-    [Command.CUBIC, 13.06, 11.48, 12.64, 11.03, 12.1, 11.0],
+  concentration: ["#126967", "#83fff0", "#fff292",
+    [
+      [M, 12, 1], [L, 22, 7], [L, 22, 17], [L, 12, 23], [L, 2, 17], [L, 2, 7], [L, 12, 1], [Z],
+      [M, 12, 5], [L, 6, 9], [L, 6, 15], [L, 12, 19], [L, 18, 15], [L, 18, 9], [L, 12, 5], [Z],
+    ],
+    [
+      [M, 12, 6], [L, 16, 12], [L, 12, 18], [L, 8, 12], [L, 12, 6], [Z],
+    ],
   ],
-  burning: [
-    [Command.MOVE, 12.0, 2.0],
-    [Command.QUAD, 21.0, 10.0, 19.0, 16.0],
-    [Command.CUBIC, 18.45, 19.87, 14.87, 22.55, 11.0, 22.0],
-    [Command.CUBIC, 7.13, 21.45, 4.45, 17.87, 5.0, 14.0],
-    [Command.LINE, 8.0, 8.0],
-    [Command.LINE, 10.0, 12.0],
-    [Command.QUAD, 13.0, 8.0, 12.0, 2.0],
-    [Command.MOVE, 10.0, 20.0],
-    [Command.QUAD, 9.0, 17.0, 13.0, 14.0],
-    [Command.LINE, 15.0, 19.0],
+  burning: ["#9c3025", "#ff782a", "#ffe449",
+    [
+      [M, 12, 1], [Q, 25, 13, 19, 19], [Q, 13, 26, 5, 20], [Q, 0, 14, 7, 7], [L, 9, 12], [Q, 15, 7, 12, 1],
+    ],
+    [
+      [M, 12, 11], [Q, 19, 18, 14, 21], [Q, 8, 23, 8, 17], [L, 10, 18], [L, 12, 11], [Z],
+    ],
   ],
-  blessed: [
-    [Command.MOVE, 12.0, 2.0],
-    [Command.LINE, 14.0, 10.0],
-    [Command.LINE, 22.0, 12.0],
-    [Command.LINE, 14.0, 14.0],
-    [Command.LINE, 12.0, 22.0],
-    [Command.LINE, 10.0, 14.0],
-    [Command.LINE, 2.0, 12.0],
-    [Command.LINE, 10.0, 10.0],
-    [Command.LINE, 12.0, 2.0],
-    [Command.CLOSE],
-    [Command.MOVE, 5.0, 5.0],
-    [Command.LINE, 6.0, 6.0],
-    [Command.MOVE, 18.0, 18.0],
-    [Command.LINE, 19.0, 19.0],
+  blessed: ["#92641b", "#ffcf51", "#fffadc",
+    [
+      [M, 12, 0], [L, 15, 9], [L, 24, 12], [L, 15, 15], [L, 12, 24], [L, 9, 15], [L, 0, 12], [L, 9, 9], [L, 12, 0], [Z],
+    ],
+    [
+      [M, 12, 6], [L, 14, 10], [L, 18, 12], [L, 14, 14], [L, 12, 18], [L, 10, 14], [L, 6, 12], [L, 10, 10], [L, 12, 6], [Z],
+      [M, 5, 2], [L, 6, 5], [L, 9, 6], [L, 6, 7], [L, 5, 10], [L, 4, 7], [L, 1, 6], [L, 4, 5], [L, 5, 2], [Z],
+    ],
   ],
-  cursed: [
-    [Command.MOVE, 12.0, 3.0],
-    [Command.CUBIC, 7.04, 3.03, 3.04, 7.06, 3.05, 12.02],
-    [Command.CUBIC, 3.06, 16.99, 7.09, 21.0, 12.05, 21.0],
-    [Command.CUBIC, 17.01, 21.0, 21.04, 16.99, 21.05, 12.02],
-    [Command.CUBIC, 21.06, 7.06, 17.06, 3.03, 12.1, 3.0],
-    [Command.MOVE, 12.0, 3.0],
-    [Command.LINE, 8.0, 12.0],
-    [Command.LINE, 19.0, 18.0],
-    [Command.LINE, 5.0, 17.0],
-    [Command.LINE, 16.0, 12.0],
-    [Command.LINE, 12.0, 3.0],
-    [Command.CLOSE],
+  cursed: ["#592374", "#d18bff", "#fc83bd",
+    [
+      [M, 3, 7], [L, 12, 2], [L, 21, 7], [L, 19, 18], [L, 12, 22], [L, 5, 18], [L, 3, 7], [Z],
+      [M, 6, 9], [L, 8, 16], [L, 12, 19], [L, 16, 16], [L, 18, 9], [L, 12, 5], [L, 6, 9], [Z],
+    ],
+    [
+      [M, 12, 4], [L, 17, 15], [L, 6, 9], [L, 18, 9], [L, 7, 15], [L, 12, 4], [Z],
+      [M, 12, 11], [L, 14, 18], [L, 10, 18], [L, 12, 11], [Z],
+    ],
   ],
 };
 
-export function conditionColor(id: Condition) {
-  return ["blessed", "concentration"].includes(id) ? "#ffd379"
-    : ["burning", "dead", "cursed"].includes(id) ? "#ff858d"
-    : ["grappled", "restrained", "prone"].includes(id) ? "#81daff" : "#dfceff";
+export function conditionArt(id: Condition) {
+  const [background, color, accent, body, detail] = artwork[id];
+  return { background, color, accent, body, detail };
 }
 
 export function conditionIcon(id: Condition) {
-  const color = conditionColor(id);
-  const path = paths[id].map(([op, ...points]) => "MLQ_CZ"[op] + points.join(" ")).join(" ");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32">
-    <circle cx="16" cy="16" r="15" fill="#222638" stroke="${color}" stroke-width="1.5"/>
-    <path transform="translate(4 4)" d="${path}" fill="none" stroke="${color}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  const { background, color, accent, body, detail } = conditionArt(id);
+  const path = (commands: PathCommand[]) =>
+    commands.map(([op, ...points]) => "MLQ_CZ"[op] + points.join(" ")).join(" ");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="15" fill="${background}" stroke="${color}" stroke-width="1.5"/>
+    <g transform="translate(4 4)" fill-rule="evenodd">
+      <path fill="${color}" d="${path(body)}"/>
+      <path fill="${accent}" d="${path(detail)}"/>
+    </g>
   </svg>`;
   return "data:image/svg+xml," + encodeURIComponent(svg);
 }

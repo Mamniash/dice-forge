@@ -1,6 +1,7 @@
 import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
 import { badgeAt, conditionLayout } from "./conditionLayout";
+import { createConditionHover } from "./conditionHover";
 import { removeCondition } from "./conditions";
 import { blockedTool } from "./pause";
 
@@ -48,6 +49,8 @@ async function trackMarkers() {
     OBR.scene.items.getItems(), OBR.scene.local.getItems(item => item.metadata[marker] !== undefined),
     OBR.scene.grid.getDpi(),
   ]);
+  const tooltip = createConditionHover();
+  let badges = conditionLayout(items, dpi);
   let ready = true;
   let gm = await OBR.player.getRole() === "GM";
   async function redraw() {
@@ -109,9 +112,15 @@ async function trackMarkers() {
     if (!writing) metadata = player.metadata;
     refresh();
   });
-  OBR.scene.items.onChange(next => { items = next; refresh(); });
+  OBR.scene.items.onChange(next => {
+    items = next;
+    badges = conditionLayout(items, dpi);
+    tooltip.refresh(badges);
+    refresh();
+  });
   OBR.scene.onReadyChange(async active => {
     ready = false;
+    tooltip.clear();
     if (!active) {
       metadata = { ...metadata, [tool]: "" };
       void OBR.player.setMetadata({ [tool]: "" });
@@ -121,6 +130,7 @@ async function trackMarkers() {
       OBR.scene.items.getItems(), OBR.scene.local.getItems(item => item.metadata[marker] !== undefined),
       OBR.scene.grid.getDpi(),
     ]);
+    badges = conditionLayout(items, dpi);
     ready = true;
     refresh();
   });
@@ -128,7 +138,7 @@ async function trackMarkers() {
   let firstBadge: string | undefined;
   function click(point: { x: number; y: number }, double: boolean) {
     if (!gm || !ready) return true;
-    const badge = badgeAt(conditionLayout(items, dpi), point);
+    const badge = badgeAt(badges, point);
     const key = badge && badge.token + "/" + badge.id;
     if (!double) {
       firstBadge = key;
@@ -160,7 +170,11 @@ async function trackMarkers() {
       }
     }).finally(() => { writing--; });
   }
-  return { toggle, click };
+  return {
+    toggle, click,
+    hoverBadge: (point: { x: number; y: number }) => tooltip.update(ready ? badgeAt(badges, point) : undefined),
+    clearBadge: tooltip.clear,
+  };
 }
 
 export async function registerTargetTool() {
@@ -174,13 +188,14 @@ export async function registerTargetTool() {
       });
     });
   }
-  const { toggle, click } = await trackMarkers();
+  const { toggle, click, hoverBadge, clearBadge } = await trackMarkers();
   const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
   let hover: Item | undefined;
   let hasPointer = false;
   let firstPressUntil = 0;
 
   function resetPointer() {
+    clearBadge();
     hover = undefined;
     hasPointer = false;
     firstPressUntil = 0;
@@ -198,6 +213,7 @@ export async function registerTargetTool() {
     onToolClick: (_, event) => click(event.pointerPosition, false),
     onToolDoubleClick: (_, event) => click(event.pointerPosition, true),
     onToolMove: (_, event) => {
+      hoverBadge(event.pointerPosition);
       hover = event.target;
       hasPointer = true;
       // Activation has no pointer coordinates. Use only a fresh token hit,
@@ -206,11 +222,13 @@ export async function registerTargetTool() {
       firstPressUntil = 0;
     },
     onToolDown: (_, event) => {
+      clearBadge();
       firstPressUntil = 0;
       hover = event.target;
       hasPointer = true;
     },
     onToolUp: (_, event) => { hover = event.target; },
+    onToolDragMove: clearBadge,
     onToolDragEnd: (_, event) => { hover = event.target; },
     onToolDragCancel: resetPointer,
     onDeactivate: resetPointer,
