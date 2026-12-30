@@ -49,7 +49,7 @@ export function combatHistoryEntry(data: unknown): HistoryEntry | undefined {
   const total = saves ? rows.filter(row => row.success).length : rows.reduce((sum, row) => sum + row.damage!, 0);
   if (!integer(total)) return;
   const name = saves ? "Спасброски" : event.kind === "damage" ? "Применён урон" : "Урон отменён";
-  const notation = saves ? `${abilities[event.ability!]}${event.dc === undefined ? "" : ` · СЛ ${event.dc}`}` : "";
+  const notation = saves ? abilities[event.ability!] : "";
   return { id: event.id, name, notation, total, summary: notation, target: event.target, timestamp: event.timestamp,
     combat: { kind: event.kind, rows } };
 }

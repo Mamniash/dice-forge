@@ -58,7 +58,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
     actionTarget: name,
     action: {
       status, kind: save ? "save" : "attack",
-      ability: action.save?.ability, dc: action.save?.dc, repeat: action.repeat,
+      ability: action.save?.ability, repeat: action.repeat,
       effect: formula ? undefined : effect, removeEffect: action.repeat,
     },
     trial: !formula && effect ? { targetId, hp, temp, effect, effectSource, removeEffect: action.repeat } : undefined,

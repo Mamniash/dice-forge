@@ -50,7 +50,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
           <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
-        {saves && <Typography color="text.secondary" fontSize={11}>{entry.notation}</Typography>}
+        {saves && <Typography color="text.secondary" fontSize={11}>{entry.notation.split("·")[0].trim()}</Typography>}
       </Stack>
       {entry.replay && <Tooltip title="Воспроизвести анимацию" enterDelay={350} disableInteractive>
         <span><IconButton size="small" aria-label="Просмотреть прежний бросок" onClick={() => onReplay(entry)}><PlayCircleOutlineIcon fontSize="small" /></IconButton></span>

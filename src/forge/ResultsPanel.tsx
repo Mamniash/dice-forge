@@ -7,6 +7,7 @@ import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import BoltOutlinedIcon from "@mui/icons-material/BoltOutlined";
 import SvgIcon from "@mui/material/SvgIcon";
 import { conditions } from "./conditions";
+import { conditionIcon } from "./conditionIcons";
 import { effects } from "./effects";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
@@ -255,12 +256,12 @@ export function ResultsPanel() {
 function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total: number; notation?: string }) {
   if (!groups?.length) return null;
   const extra = total - groups.reduce((sum, group) => sum + (group.negative ? -group.total : group.total), 0);
-  return <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.45}>
+  return <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.45} sx={{ minWidth: 0 }}>
     {groups.map((group, index) => <Box key={index} component="span" sx={{ display: "contents" }}>
       {group.negative && <Typography fontSize={13}>−</Typography>}
       {group.values.map(([value, kept], position) => <Box component="span" key={position}
         title={group.type} data-die={group.type} className="df-history-die"
-        sx={{ width: 26, height: 26,
+        sx={{ width: 26, height: 26, flexShrink: 0,
           display: "inline-flex", alignItems: "center", justifyContent: "center",
           fontSize: group.type === "d100" ? 11 : 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", bgcolor: "action.selected",
           opacity: kept ? 1 : 0.45, textDecoration: kept ? "none" : "line-through",
@@ -281,16 +282,23 @@ function ActionHeading({ entry }: { entry: HistoryEntry }) {
   const actor = entry.name && entry.name !== "GM" && entry.name !== entry.actionTarget ? entry.name : "";
   const title = save ? (action.repeat ? "Повторный спас" : "Спас") + " " + action.ability
     : attack ? "Атака" : "Урон";
-  return <>
-    <Box component="span" sx={{ display: "inline-flex", verticalAlign: "middle", mr: 0.5,
+  const actorText = actor && <Box component="span" title={actor} sx={{
+    minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: save ? "text.secondary" : "text.primary",
+    fontWeight: save ? 500 : 700,
+  }}>{save ? "против " : ""}{actor}</Box>;
+  return <Box component="span" sx={{ display: "flex", alignItems: "center", gap: 0.5, minWidth: 0, whiteSpace: "nowrap" }}>
+    <Box component="span" sx={{ display: "inline-flex", flexShrink: 0,
       color: save ? "primary.main" : attack ? "#f5c46e" : "error.main" }}>
       {save ? <ShieldOutlinedIcon sx={{ fontSize: 17 }} /> : attack
-        ? <SvgIcon sx={{ fontSize: 17 }}><path d="M20 2h2v5L10 19l-2-2-4 4-2-2 4-4-2-2 2-2 3 3L20 2Z" /></SvgIcon>
+        ? <SvgIcon sx={{ fontSize: 17 }}><path d="M2 2l5 1 11 11 2-2 2 2-3 3 3 3-2 2-3-3-3 3-2-2 2-2L3 7 2 2Zm20 0-1 5-6 6-4-4 6-6 5-1ZM2 20l3-3-3-3 2-2 2 2 3-3 4 4-3 3 2 2-2 2-3-3-3 3-2-2Z" /></SvgIcon>
         : <BoltOutlinedIcon sx={{ fontSize: 17 }} />}
     </Box>
-    {title} · {actor && !save && <>{actor} → </>}{entry.actionTarget}
-    {actor && save && <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}> против {actor}</Box>}
-  </>;
+    <Box component="span" sx={{ flexShrink: 0 }}>{title} ·</Box>
+    {actor && !save && <>{actorText}<span>→</span></>}
+    <Box component="span" title={entry.actionTarget} sx={{ minWidth: 0, flexShrink: 0, maxWidth: save ? "48%" : "60%",
+      overflow: "hidden", textOverflow: "ellipsis" }}>{entry.actionTarget}</Box>
+    {save && actorText}
+  </Box>;
 }
 
 const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onReplay }: {
@@ -310,13 +318,8 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
   const save = action?.kind === "save";
-  const effect = action?.effect && effects[action.effect]?.map(id => conditions[id]).join(" + ");
+  const effect = action?.effect && effects[action.effect];
   const outcome = save ? status : decision === "applied" ? "Урон применён" : decision === "cancelled" ? "Урон отменён" : status;
-  const effectText = effect && (save
-    ? decision === "cancelled" ? "Отменено" : action?.removeEffect
-      ? (decision ? "Снято · " : "Снять · ") + effect
-      : effect
-    : effect);
   const statusColor = outcome === "Промах" || outcome === "Провал" ? "error.main"
     : outcome === "Урон" || decision === "cancelled" ? "text.primary" : "success.main";
   async function resolve(apply: boolean) {
@@ -342,17 +345,23 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         alignItems={compact ? "center" : "stretch"} flexWrap={compact ? "wrap" : "nowrap"} useFlexGap>
         <Stack direction="row" alignItems="center" gap={0.55}>
           {scope && <LockOutlinedIcon titleAccess={scope} sx={{ fontSize: 13, color: "text.secondary" }} />}
-          <Typography fontSize={13} fontWeight={700} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>
+          <Typography fontSize={13} fontWeight={700} noWrap={Boolean(entry.actionTarget)}
+            sx={{ minWidth: 0, lineHeight: 1.3, overflowWrap: "anywhere" }}>
             <ActionHeading entry={entry} />
           </Typography>
         </Stack>
-        <Stack direction="row" alignItems="center" gap={0.6} flexWrap="wrap" useFlexGap>
-          {outcome && <Typography fontSize={13} fontWeight={700} color={statusColor}>{outcome}</Typography>}
+        <Stack direction="row" alignItems="center" gap={0.6} flexWrap={action?.kind ? "nowrap" : "wrap"} useFlexGap>
+          {outcome && !(action?.kind === "damage" && !decision) &&
+            <Typography fontSize={13} fontWeight={700} color={statusColor} noWrap sx={{ flexShrink: 0 }}>
+              {outcome}
+            </Typography>}
           <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
-          {save && <Typography fontSize={13} fontWeight={600} color="text.secondary">Сл {action?.dc}</Typography>}
-          {effectText && <Typography fontSize={13} fontWeight={700} color="text.primary">{effectText}</Typography>}
-          {pending && <Stack direction="row" gap={0.75} sx={{ ml: 0.75 }}>
+          {effect?.map(id => <Box key={id} component="img" src={conditionIcon(id)} alt={conditions[id]}
+            title={action?.removeEffect ? "Снять · " + conditions[id] : conditions[id]}
+            sx={{ width: 23, height: 23, flexShrink: 0,
+              opacity: action?.removeEffect && decision === "applied" ? 0.45 : 1 }} />)}
+          {pending && <Stack direction="row" gap={0.75} sx={{ ml: 0.25, flexShrink: 0 }}>
             <IconButton aria-label={save ? (action?.removeEffect ? "Снять состояние" : "Наложить состояние") : effect ? "Применить урон и состояние" : "Применить урон"} size="small" disabled={applying} onClick={() => resolve(true)}
               sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "success.dark",
                 "&:hover": { bgcolor: "success.main", filter: "brightness(1.15)" } }}>

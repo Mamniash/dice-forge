@@ -30,6 +30,8 @@ test("combat saves replace the matching raw roll in either message order", () =>
   const saves = combatHistoryEntry({ id: "save", kind: "saves", target: "everyone", timestamp: 2,
     ability: "dex", dc: 15, rows: [{ name: "Ашёт", total: 15, success: true }, { name: "Гон", total: 10, success: false }] })!;
   assert.equal(saves.total, 1);
+  assert.equal(saves.notation, "ЛОВ");
+  assert.equal(saves.summary, "ЛОВ");
   assert.equal(saves.combat?.rows.length, 2);
   assert.equal(mergeHistory([raw], saves)[0].combat?.kind, "saves");
   assert.equal(mergeHistory([saves], raw)[0].combat?.kind, "saves");
@@ -109,13 +111,15 @@ test("A save-only confirmation changes the condition but never spends the d20 to
   const metadata = { [forge + "Z005"]: 20, [forge + "Z042"]: 3 };
   const save: HistoryEntry = {
     ...entry("web", 1), actionTarget: "Ашёт",
-    action: { kind: "save", status: "Провал", ability: "ЛОВ", dc: 12, effect: "Опутан" },
+    action: { kind: "save", status: "Провал", ability: "ЛОВ", effect: "Опутан" },
     trial: { hp: 20, temp: 3, targetId: "unit", effect: "Опутан", effectSource: "web" },
   };
   const shared = publicAction(save);
   assert.ok(isPublicAction(shared));
   assert.equal(shared.trial, undefined);
   assert.equal(shared.action?.effect, "Опутан");
+  const legacy = { ...save, action: { ...save.action!, dc: 12 } };
+  assert.equal(Object.hasOwn(publicAction(legacy).action!, "dc"), false);
   applyTrial(metadata, { ...save, action: { ...save.action!, decision: "cancelled" } });
   assert.deepEqual(readConditions(metadata), {});
   applyTrial(metadata, save);
@@ -147,7 +151,7 @@ test("Successful repeat save removes only the confirmed source", () => {
   toggleCondition(metadata, "stunned");
   const save: HistoryEntry = {
     ...entry("repeat", 3), actionTarget: "Ашёт",
-    action: { kind: "save", status: "Успех", repeat: true, ability: "МДР", dc: 11,
+    action: { kind: "save", status: "Успех", repeat: true, ability: "МДР",
       effect: "Оглушение", removeEffect: true },
     trial: { hp: 15, temp: 0, targetId: "unit", effect: "Оглушение", effectSource: "su", removeEffect: true },
   };

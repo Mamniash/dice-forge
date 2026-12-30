@@ -42,7 +42,6 @@ export interface HistoryEntry {
     status: string;
     kind?: "attack" | "save" | "damage";
     ability?: string;
-    dc?: number;
     repeat?: boolean;
     effect?: Effect;
     removeEffect?: boolean;
@@ -101,16 +100,18 @@ export function recordHistory(key: string, entry: HistoryEntry) {
 
 export function publicAction(entry: HistoryEntry): HistoryEntry {
   const { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action } = entry;
-  return { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action, target: "everyone" };
+  const visible = action && { ...action };
+  // Older cards can still be confirmed after an upgrade.
+  if (visible) Reflect.deleteProperty(visible, "dc");
+  return { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action: visible, target: "everyone" };
 }
 
 export function isPublicAction(value: unknown): value is HistoryEntry {
   if (!isHistoryEntry(value) || value.target !== "everyone" || value.trial ||
       typeof value.actionTarget !== "string" || typeof value.action?.status !== "string") return false;
-  const { damage, decision, checkId, kind, ability, dc, repeat, effect, removeEffect } = value.action;
+  const { damage, decision, checkId, kind, ability, repeat, effect, removeEffect } = value.action;
   if (kind !== undefined && !["attack", "save", "damage"].includes(kind)) return false;
   if (ability !== undefined && (typeof ability !== "string" || !["СИЛ", "ЛОВ", "ТЕЛ", "ИНТ", "МДР", "ХАР"].includes(ability))) return false;
-  if (dc !== undefined && (!Number.isInteger(dc) || dc < 1 || dc > 100)) return false;
   if (effect !== undefined && (typeof effect !== "string" || !Object.hasOwn(effects, effect))) return false;
   if (repeat !== undefined && typeof repeat !== "boolean") return false;
   if (removeEffect !== undefined && typeof removeEffect !== "boolean") return false;
