@@ -319,7 +319,8 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
   const save = action?.kind === "save";
   const effect = action?.effect && effects[action.effect];
-  const outcome = save ? status : decision === "applied" ? "Урон применён" : decision === "cancelled" ? "Урон отменён" : status;
+  const appliedLabel = action?.kind === "damage" ? "Применён" : "Урон применён";
+  const outcome = save ? status : decision === "applied" ? appliedLabel : decision === "cancelled" ? "Урон отменён" : status;
   const statusColor = outcome === "Промах" || outcome === "Провал" ? "error.main"
     : outcome === "Урон" || decision === "cancelled" ? "text.primary" : "success.main";
   async function resolve(apply: boolean) {
