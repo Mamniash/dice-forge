@@ -46,7 +46,7 @@ export async function registerConditions() {
       await OBR.popover.open({
         id: getPluginId("condition-panel"),
         url: "/background.html?view=conditions&token=" + encodeURIComponent(items[0].id),
-        width: 344, height: 492, hidePaper: true,
+        width: 344, height: 452, hidePaper: true,
         anchorReference: "POSITION", anchorPosition: { left: x + 8, top: y },
         transformOrigin: { horizontal: "LEFT", vertical: "CENTER" },
       });

@@ -30,11 +30,6 @@ button {
   transition: background-color 120ms;
 }
 
-button:last-child {
-  grid-column: 1 / -1;
-  justify-content: center;
-}
-
 button img {
   width: 30px;
   height: 30px;

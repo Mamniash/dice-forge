@@ -124,7 +124,7 @@ test("Exhaustion has one active level and legacy death markers stay hidden", () 
   }
   toggleCondition(metadata, "exhaustionI");
   assert.deepEqual(readConditions(metadata), { prone: ["tail"] });
-  assert.equal(conditionIds.length, 23);
+  assert.equal(conditionIds.length, 22);
 });
 
 test("Dismissing an exhaustion badge lowers one level, preserving other conditions", () => {

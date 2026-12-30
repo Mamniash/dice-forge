@@ -21,7 +21,6 @@ export const conditions = {
   paralyzed: "Парализован",
   petrified: "Окаменел",
   blinded: "Ослеплён",
-  deafened: "Оглох",
   frightened: "Испуган",
   charmed: "Очарован",
   poisoned: "Отравлен",
