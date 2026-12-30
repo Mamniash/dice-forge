@@ -29,7 +29,7 @@ export function conditionLayout(items: Item[], dpi: number) {
     const x = token.position.x + dx * Math.cos(rotation) - dy * Math.sin(rotation);
     const y = token.position.y + dx * Math.sin(rotation) + dy * Math.cos(rotation);
     const step = Math.min(.45, 2.4 / Math.max(1, ids.length - 1));
-    const size = Math.min(width, height) * Math.min(.22, step * .49);
+    const size = Math.min(dpi * .22, Math.min(width, height) * Math.min(.22, step * .49));
     ids.forEach((id, index) => {
       const angle = -Math.PI / 2 - 1.2 + step * index;
       const radiusX = width / 2 + size * .32;

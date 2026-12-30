@@ -1,6 +1,14 @@
 import { getPluginId } from "../plugin/getPluginId";
 import { forge, stat } from "./trialRules";
 
+const exhaustionLevels = {
+  exhaustionI: "Истощение I",
+  exhaustionII: "Истощение II",
+  exhaustionIII: "Истощение III",
+  exhaustionIV: "Истощение IV",
+  exhaustionV: "Истощение V",
+} as const;
+
 export const conditions = {
   prone: "Сбит с ног",
   grappled: "Схвачен",
@@ -16,30 +24,33 @@ export const conditions = {
   charmed: "Очарован",
   poisoned: "Отравлен",
   invisible: "Невидим",
-  exhaustion: "Истощение",
-  dead: "Мёртв",
   concentration: "Концентрация",
   burning: "Горит",
   blessed: "Благословлён",
   cursed: "Проклят",
+  ...exhaustionLevels,
 } as const;
 
 export type Condition = keyof typeof conditions;
 export const conditionIds = Object.keys(conditions) as Condition[];
+const levels = Object.keys(exhaustionLevels) as Condition[];
 export const conditionKey = getPluginId("conditions");
 export type Effect = "Захват" | "Сбит" | "Оглушение";
 type State = Partial<Record<Condition, string[]>>;
 type Metadata = Record<string, unknown>;
 
 export function readConditions(metadata: Metadata): State {
-  const raw = metadata[conditionKey] as State | undefined;
+  const raw = metadata[conditionKey] as (State & { exhaustion?: string[] }) | undefined;
   const state: State = {};
   for (const id of conditionIds) {
-    const sources = raw?.[id];
+    const sources = raw?.[id] ?? (id === "exhaustionI" ? raw?.exhaustion : undefined);
     if (Array.isArray(sources) && sources.length && sources.every(s => typeof s === "string")) {
       state[id] = [...sources];
     }
   }
+  // Keep the highest level if a token was saved with multiple levels.
+  const active = levels.filter(id => state[id]);
+  for (const id of active.slice(0, -1)) delete state[id];
   return state;
 }
 
@@ -56,7 +67,12 @@ function store(metadata: Metadata, state: State) {
 export function toggleCondition(metadata: Metadata, id: Condition) {
   const state = readConditions(metadata);
   if (state[id]) delete state[id];
-  else add(state, id, "manual");
+  else {
+    if (levels.includes(id)) {
+      for (const level of levels) delete state[level];
+    }
+    add(state, id, "manual");
+  }
   store(metadata, state);
 }
 

@@ -5,7 +5,27 @@ const { MOVE: M, LINE: L, CUBIC: C, QUAD: Q, CLOSE: Z } = Command;
 type Artwork = [background: string, color: string, accent: string, body: PathCommand[], detail: PathCommand[]];
 
 // The panel and the native map paths share the same 24-unit drawings.
+function roman(...bars: number[]): PathCommand[] {
+  return bars.flatMap<PathCommand>(x => [
+    [M, x, 5], [L, x + 3, 5], [L, x + 3, 19], [L, x, 19], [Z],
+  ]);
+}
+
+function romanV(center: number): PathCommand[] {
+  return [
+    [M, center - 7, 5], [L, center - 3, 5], [L, center, 14], [L, center + 3, 5],
+    [L, center + 7, 5], [L, center + 2, 19], [L, center - 2, 19], [Z],
+  ];
+}
+
+const underline: PathCommand[] = [[M, 8, 21], [L, 16, 21], [L, 16, 23], [L, 8, 23], [Z]];
+
 const artwork: Record<Condition, Artwork> = {
+  exhaustionI: ["#79601d", "#ffcf57", "#fff4cf", roman(10.5), underline],
+  exhaustionII: ["#905222", "#ffbc53", "#fff4cf", roman(7.5, 13.5), underline],
+  exhaustionIII: ["#a63f22", "#ffac63", "#fff4cf", roman(5, 10.5, 16), underline],
+  exhaustionIV: ["#982e2b", "#ff8860", "#fff4cf", [...roman(3), ...romanV(15)], underline],
+  exhaustionV: ["#72233e", "#ff8592", "#fff4cf", romanV(12), underline],
   prone: ["#275c98", "#a7eaff", "#ffe292",
     [
       [M, 2, 19], [L, 22, 19], [L, 22, 21], [L, 2, 21], [L, 2, 19], [Z],
@@ -141,29 +161,6 @@ const artwork: Record<Condition, Artwork> = {
     ],
     [
       [M, 12, 9], [C, 10.34, 9, 9, 10.34, 9, 12], [C, 9, 13.66, 10.34, 15, 12, 15], [C, 13.66, 15, 15, 13.66, 15, 12], [C, 15, 10.34, 13.66, 9, 12, 9],
-    ],
-  ],
-  exhaustion: ["#894621", "#ffb250", "#ffe9a7",
-    [
-      [M, 2, 4], [L, 22, 4], [L, 22, 7], [L, 2, 7], [L, 2, 4], [Z],
-      [M, 2, 17], [L, 22, 17], [L, 22, 20], [L, 2, 20], [L, 2, 17], [Z],
-      [M, 5, 7], [L, 19, 7], [L, 12, 12], [L, 19, 17], [L, 5, 17], [L, 12, 12], [L, 5, 7], [Z],
-    ],
-    [
-      [M, 7, 7], [L, 17, 7], [L, 12, 10], [L, 7, 7], [Z],
-      [M, 7, 17], [L, 12, 14], [L, 17, 17], [L, 7, 17], [Z],
-    ],
-  ],
-  dead: ["#702d42", "#eee3d7", "#7e3349",
-    [
-      [M, 3, 11], [C, 3, -2, 21, -2, 21, 11], [Q, 21, 15, 17, 16], [L, 17, 21], [L, 7, 21], [L, 7, 16], [Q, 3, 15, 3, 11],
-    ],
-    [
-      [M, 8, 8], [C, 6.9, 8, 6, 8.9, 6, 10], [C, 6, 11.1, 6.9, 12, 8, 12], [C, 9.1, 12, 10, 11.1, 10, 10], [C, 10, 8.9, 9.1, 8, 8, 8],
-      [M, 16, 8], [C, 14.9, 8, 14, 8.9, 14, 10], [C, 14, 11.1, 14.9, 12, 16, 12], [C, 17.1, 12, 18, 11.1, 18, 10], [C, 18, 8.9, 17.1, 8, 16, 8],
-      [M, 12, 12], [L, 14, 15], [L, 10, 15], [L, 12, 12], [Z],
-      [M, 9, 18], [L, 11, 18], [L, 11, 21], [L, 9, 21], [L, 9, 18], [Z],
-      [M, 13, 18], [L, 15, 18], [L, 15, 21], [L, 13, 21], [L, 13, 18], [Z],
     ],
   ],
   concentration: ["#126967", "#83fff0", "#fff292",

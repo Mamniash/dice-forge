@@ -2,15 +2,16 @@ import type { Image } from "@owlbear-rodeo/sdk";
 import { badgeAt, conditionLayout } from "../src/forge/conditionLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEffect, conditionIds, readConditions, removeCondition, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
+import { applyEffect, conditionKey, conditionIds, readConditions, removeCondition, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
 import { actionRule, forge, health, outcome } from "../src/forge/trialRules";
 import { parseNotation } from "../src/forge/notation";
 
 test("Manual conditions toggle independently, retaining Forge data", () => {
   const metadata = { [forge + "Z005"]: 12 };
-  for (const id of conditionIds) toggleCondition(metadata, id);
-  assert.deepEqual(Object.keys(readConditions(metadata)), conditionIds);
-  for (const id of conditionIds) toggleCondition(metadata, id);
+  const independent = conditionIds.filter(id => !id.startsWith("exhaustion"));
+  for (const id of independent) toggleCondition(metadata, id);
+  assert.deepEqual(Object.keys(readConditions(metadata)), independent);
+  for (const id of independent) toggleCondition(metadata, id);
   assert.deepEqual(metadata, { [forge + "Z005"]: 12 });
 });
 
@@ -90,8 +91,25 @@ test("Map badges follow artwork, respect visibility and remove only the clicked 
   token.position.x += 40;
   const [moved] = conditionLayout([token], 150);
   assert.equal(moved.x, badges[0].x + 40);
-  token.scale.x = token.scale.y = 2;
-  assert.equal(conditionLayout([token], 150)[0].size, moved.size * 2);
+  for (const cells of [2, 3, 5]) {
+    token.scale.x = token.scale.y = cells;
+    const [large] = conditionLayout([token], 150);
+    assert.equal(large.size, moved.size);
+    assert.equal(large.radiusX, 75 * cells + large.size * .32);
+    assert.equal(badgeAt([large], large)?.id, "grappled");
+  }
   token.visible = false;
   assert.deepEqual(conditionLayout([token], 150), []);
+});
+
+test("Exhaustion has one active level and legacy death markers stay hidden", () => {
+  const metadata = { [conditionKey]: { exhaustion: ["manual"], dead: ["manual"], prone: ["tail"] } };
+  assert.deepEqual(readConditions(metadata), { exhaustionI: ["manual"], prone: ["tail"] });
+  for (const id of ["exhaustionII", "exhaustionIII", "exhaustionIV", "exhaustionV", "exhaustionI"] as const) {
+    toggleCondition(metadata, id);
+    assert.deepEqual(readConditions(metadata), { [id]: ["manual"], prone: ["tail"] });
+  }
+  toggleCondition(metadata, "exhaustionI");
+  assert.deepEqual(readConditions(metadata), { prone: ["tail"] });
+  assert.equal(conditionIds.length, 23);
 });
