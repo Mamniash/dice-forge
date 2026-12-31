@@ -2,7 +2,7 @@ import OBR, { type Item } from "@owlbear-rodeo/sdk";
 import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry, proposedDamage, type CombatEvent } from "./combatHistory";
 import { historyKey, readHistory, recordHistory, type HistoryEntry } from "./history";
 import { forge, health, stat } from "./trialRules";
-import { undoKey } from "./conditions";
+import { applyCombatConditions, undoKey } from "./conditions";
 import { concentrationChannel } from "./concentration";
 
 export async function prepareDamage(event: CombatEvent, saves: HistoryEntry, actor: string) {
@@ -38,9 +38,14 @@ export function changeHealth(items: Item[], entry: HistoryEntry, amounts: number
     if (stat(m[forge + "Z005"]) !== expected.hp || stat(m[forge + "Z042"] ?? 0) !== expected.temp) {
       throw Error("Хиты изменились. Проверь урон вручную");
     }
-    return { m, target, next };
+    return { m, target, next, amount, effects: entry.combat!.rows[i].effects };
   });
-  for (const { m, target, next } of changes) {
+  for (const { m, target, next, amount, effects } of changes) {
+    if (effects?.length) {
+      const previous = applyCombatConditions(m, effects, entry.id, undo, target.previousExhaustion);
+      if (!undo && previous) target.previousExhaustion = previous;
+    }
+    if (!amount) continue;
     if (undo) {
       if (next.hp === 0 && target.hp > 0) m[undoKey] = crypto.randomUUID();
       m[forge + "Z005"] = target.hp;
@@ -71,7 +76,7 @@ export async function confirmCombat(id: string, operation: "apply" | "cancel" | 
     const event: CombatEvent = {
       id, kind: "damage", target: entry.target === "everyone" ? "everyone" : "self", timestamp: entry.timestamp,
       actor: combat.actor, decision: operation === "apply" ? "applied" : operation === "undo" ? "undone" : "cancelled",
-      rows: combat.rows.map((row, i) => ({ name: row.name, damage: amounts[i] })),
+      rows: combat.rows.map((row, i) => ({ name: row.name, damage: amounts[i], effects: row.effects })),
     };
     const result = combatHistoryEntry(event)!;
     if (operation === "apply") result.combatTargets = targets;

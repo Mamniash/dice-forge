@@ -74,7 +74,7 @@ export function readHistory(key: string): HistoryEntry[] {
   try {
     const data = JSON.parse(localStorage.getItem(key) || "[]");
     return Array.isArray(data) ? data.map((entry: HistoryEntry) => entry?.combat && entry.combat.kind !== "saves" && Array.isArray(entry.combat.rows) ? {
-      ...entry, combat: { ...entry.combat, rows: entry.combat.rows.map(row => ({ name: row.name, damage: row.damage })) },
+      ...entry, combat: { ...entry.combat, rows: entry.combat.rows.map(row => ({ name: row.name, damage: row.damage, effects: row.effects })) },
     } : entry) : [];
   } catch {
     return [];

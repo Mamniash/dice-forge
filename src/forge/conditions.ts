@@ -92,6 +92,35 @@ export function removeCondition(metadata: Metadata, id: Condition) {
   store(metadata, state);
 }
 
+export function applyCombatConditions(
+  metadata: Metadata, ids: Condition[], source: string, undo: boolean,
+  previous?: { id: Condition; sources: string[] },
+) {
+  const state = readConditions(metadata);
+  let replaced: typeof previous;
+  for (const id of ids) {
+    if (undo) {
+      if (!state[id]?.includes(source)) continue;
+      state[id] = state[id]!.filter(value => value !== source);
+      if (!state[id]!.length) {
+        delete state[id];
+        if (levels.includes(id) && previous) state[previous.id] = previous.sources;
+      }
+    } else {
+      if (levels.includes(id)) {
+        const current = levels.find(level => state[level]);
+        if (current && current !== id) {
+          replaced = { id: current, sources: state[current]! };
+          delete state[current];
+        }
+      }
+      add(state, id, source);
+    }
+  }
+  store(metadata, state);
+  return replaced;
+}
+
 export function applyEffect(metadata: Metadata, effect: Effect, source: string) {
   const state = readConditions(metadata);
   for (const id of effects[effect]) add(state, id, source);

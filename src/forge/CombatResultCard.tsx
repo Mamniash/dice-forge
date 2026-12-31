@@ -7,6 +7,8 @@ import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import BoltOutlinedIcon from "@mui/icons-material/BoltOutlined";
 import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import { conditions } from "./conditions";
+import { conditionIcon } from "./conditionIcons";
 import { confirmCombat } from "./combatConfirmation";
 import UndoIcon from "@mui/icons-material/Undo";
 import { memo, useState } from "react";
@@ -37,6 +39,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
 }) {
   const combat = entry.combat!;
   const saves = combat.kind === "saves";
+  const hasEffects = combat.rows.some(row => row.effects?.length);
   const [expanded, setExpanded] = useState(false);
   const undo = combat.kind === "undo" || combat.decision === "undone";
   const pending = gm && entry.combatTargets && combat.decision === "pending";
@@ -69,14 +72,19 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
           <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
+        {hasEffects && <Stack direction="row" gap={0.3} flexWrap="wrap" useFlexGap>
+          {[...new Set(combat.rows.flatMap(row => row.effects ?? []))].map(id =>
+            <Box key={id} component="img" src={conditionIcon(id)} title={conditions[id]} alt={conditions[id]}
+              sx={{ width: 18, height: 18 }} />)}
+        </Stack>}
         {combat.actor && <Typography noWrap color="text.secondary" fontSize={11}>{combat.actor}</Typography>}
         {saves && <Typography color="text.secondary" fontSize={11}>{entry.notation.split("·")[0].trim()}</Typography>}
       </Stack>
       {pending && <>
-        <IconButton aria-label="Применить урон" size="small" disabled={busy || values.some(v => !/^\d+$/.test(v))}
+        <IconButton aria-label={hasEffects ? "Применить эффекты" : "Применить урон"} size="small" disabled={busy || values.some(v => !/^\d+$/.test(v))}
           onClick={() => resolve("apply")} sx={{ color: "#fff", bgcolor: "success.dark", borderRadius: "6px",
             "&:hover": { bgcolor: "success.main" } }}><CheckRoundedIcon fontSize="small" /></IconButton>
-        <IconButton aria-label="Отменить урон" size="small" disabled={busy} onClick={() => resolve("cancel")}
+        <IconButton aria-label={hasEffects ? "Отменить эффекты" : "Отменить урон"} size="small" disabled={busy} onClick={() => resolve("cancel")}
           sx={{ color: "#fff", bgcolor: "error.dark", borderRadius: "6px",
             "&:hover": { bgcolor: "error.main" } }}><CloseRoundedIcon fontSize="small" /></IconButton>
       </>}
@@ -107,7 +115,13 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
             <colgroup>{saves ? <><col style={{ width: "34%" }} /><col style={{ width: "29%" }} /><col style={{ width: "15%" }} /><col style={{ width: "22%" }} /></> : <><col style={{ width: "70%" }} /><col style={{ width: "30%" }} /></>}</colgroup>
             <thead><tr><th>Цель</th>{saves ? <><th>Бросок</th><th>Итог</th><th>Результат</th></> : <><th>{undo ? "Отмена" : "Урон"}</th></>}</tr></thead>
             <tbody>{combat.rows.map((row, index) => <tr key={index}>
-              <td><Typography fontSize={12.5} fontWeight={650} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>{row.name}</Typography></td>
+              <td>
+                <Typography fontSize={12.5} fontWeight={650} sx={{ overflowWrap: "anywhere", lineHeight: 1.3 }}>{row.name}</Typography>
+                {row.effects?.length ? <Stack direction="row" gap={0.4} mt={0.45} flexWrap="wrap" useFlexGap>
+                  {row.effects.map(id => <Box key={id} component="img" src={conditionIcon(id)}
+                    title={conditions[id]} alt={conditions[id]} sx={{ width: 22, height: 22 }} />)}
+                </Stack> : null}
+              </td>
               {saves ? <>
                 <td><SaveDice row={row} /></td>
                 <td><Typography fontSize={17} fontWeight={800}>{row.total}</Typography></td>

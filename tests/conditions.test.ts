@@ -2,7 +2,7 @@ import type { Image } from "@owlbear-rodeo/sdk";
 import { badgeAt, conditionLayout } from "../src/forge/conditionLayout";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
+import { applyCombatConditions, applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
 import { actionRule, forge, health, outcome, saveEffectSource } from "../src/forge/trialRules";
 import { concentrationCheck, concentrationDC } from "../src/forge/concentrationRules";
 import { evaluateNotation, parseNotation } from "../src/forge/notation";
@@ -223,4 +223,15 @@ test("Concentration uses damage after mitigation and the target's exhausted Cons
   toggleCondition(m, "stunned");
   m[forge + "Z005"] = 0;
   assert.equal(concentrationCheck(m, 2), "lost");
+});
+
+test("Undo removes only the effects of that mass save and restores the old exhaustion level", () => {
+  const metadata = {};
+  toggleCondition(metadata, "prone");
+  toggleCondition(metadata, "exhaustionI");
+  const effects = ["prone", "restrained", "exhaustionIII"] as const;
+  const previous = applyCombatConditions(metadata, [...effects], "mass", false);
+  assert.deepEqual(readConditions(metadata), { prone: ["manual", "mass"], restrained: ["mass"], exhaustionIII: ["mass"] });
+  applyCombatConditions(metadata, [...effects], "mass", true, previous);
+  assert.deepEqual(readConditions(metadata), { prone: ["manual"], exhaustionI: ["manual"] });
 });

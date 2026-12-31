@@ -188,3 +188,20 @@ test("Damage proposals are distinct from saves, never include HP and cannot reop
   assert.equal(proposedDamage({ ...event, proposal: [{ id: "a", amount: 8 }, { id: "a", amount: 4 }] }, save, "GM"), undefined);
   assert.equal(proposedDamage({ ...event, proposal: [{ id: "a", amount: 0 }, { id: "b", amount: 0 }] }, save, "GM"), undefined);
 });
+
+test("Only failed saves receive the shared conditions, including when damage is zero", () => {
+  const event: CombatEvent = {
+    id: "web", kind: "saves", target: "everyone", timestamp: 1, ability: "dex",
+    rows: [{ name: "Дон", total: 4, success: false }, { name: "Гон", total: 17, success: true }],
+    proposal: [{ id: "a", amount: 0 }, { id: "b", amount: 0 }], effects: ["prone", "restrained"],
+  };
+  const pending = proposedDamage(event, combatHistoryEntry(event)!, "GM")!;
+  const entry = combatHistoryEntry(pending)!;
+  assert.equal(entry.name, "Подтвердить состояния");
+  assert.deepEqual(entry.combat?.rows[0].effects, event.effects);
+  assert.equal(entry.combat?.rows[1].effects, undefined);
+  assert.equal(combatHistoryEntry({ ...event, effects: ["unknown"] }), undefined);
+  assert.equal(combatHistoryEntry({ ...event, effects: ["exhaustionI", "exhaustionIII"] }), undefined);
+  event.rows[0].success = true;
+  assert.equal(proposedDamage(event, combatHistoryEntry(event)!, "GM"), undefined);
+});
