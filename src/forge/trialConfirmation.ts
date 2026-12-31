@@ -5,7 +5,7 @@ import { forge, health, stat } from "./trialRules";
 // A save-only card displays the d20 total, which must never be treated as damage.
 export function applyTrial(metadata: Record<string, unknown>, entry: HistoryEntry) {
   const trial = entry.trial;
-  if (!trial || trial.applied || entry.action?.decision) return;
+  if (!trial || trial.applied || entry.action?.decision) return 0;
   const amount = entry.action?.kind === "save" ? 0 : entry.action?.damage?.total ?? entry.total;
   if (!Number.isSafeInteger(amount) || amount < 0) throw Error("Проверь значение урона");
   if (amount > 0) {
@@ -17,10 +17,11 @@ export function applyTrial(metadata: Record<string, unknown>, entry: HistoryEntr
     metadata[forge + "Z042"] = next.temp;
     syncHeroConditions(metadata, trial.hp);
   }
-  if (!trial.effect) return;
+  if (!trial.effect) return amount;
   if (trial.removeEffect && trial.effectSource) {
     resolveSaveEffect(metadata, trial.effect, trial.effectSource, true, true);
   } else if (!trial.removeEffect) {
     applyEffect(metadata, trial.effect, trial.effectSource ?? entry.id);
   }
+  return amount;
 }

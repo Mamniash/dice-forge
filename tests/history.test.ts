@@ -161,3 +161,13 @@ test("Successful repeat save removes only the confirmed source", () => {
   assert.deepEqual(readConditions(metadata), { stunned: ["manual"] });
   assert.equal(metadata[forge + "Z005"], 15);
 });
+
+test("Only concentration exposes its DC in public action cards", () => {
+  const concentration: HistoryEntry = { ...entry("concentration", 1), actionTarget: "Дон",
+    action: { kind: "concentration", status: "Успех", dc: 13 } };
+  const shared = publicAction(concentration);
+  assert.equal(shared.action?.dc, 13);
+  assert.ok(isPublicAction(shared));
+  assert.equal(isPublicAction({ ...shared, action: { ...shared.action, dc: 31 } }), false);
+  assert.equal(publicAction({ ...concentration, action: { kind: "save", status: "Успех", dc: 13 } }).action?.dc, undefined);
+});

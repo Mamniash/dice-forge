@@ -145,7 +145,11 @@ export function saveEffectSource(actor: string, rule: Rule) {
 export function defense(action: Action | Rule, metadata: Record<string, unknown>) {
   const rule = typeof action === "string" ? legacyRule(action) : action;
   if (!rule.save) return stat(metadata[forge + "Z007"]);
-  const index = abilities.indexOf(rule.save.ability);
+  return saveModifier(rule.save.ability, metadata);
+}
+
+export function saveModifier(ability: Ability, metadata: Record<string, unknown>) {
+  const index = abilities.indexOf(ability);
   const score = stat(metadata[forge + "Z0" + (17 + index)]);
   return stat(metadata[forge + "Z0" + (23 + index)]) ?? (score === undefined ? undefined : Math.floor((score - 10) / 2));
 }

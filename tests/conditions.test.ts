@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
 import { actionRule, forge, health, outcome, saveEffectSource } from "../src/forge/trialRules";
-import { parseNotation } from "../src/forge/notation";
+import { concentrationCheck, concentrationDC } from "../src/forge/concentrationRules";
+import { evaluateNotation, parseNotation } from "../src/forge/notation";
 
 test("Manual conditions toggle independently, retaining Forge data", () => {
   const metadata = { [forge + "Z005"]: 12 };
@@ -204,4 +205,22 @@ test("Recovery increases exhaustion once, at VI HP stay at zero, and an undo is 
   restored[forge + "Z005"] = 7;
   syncHeroConditions(restored, 0, true);
   assert.deepEqual(readConditions(restored), {});
+});
+
+test("Concentration uses damage after mitigation and the target's exhausted Constitution save", () => {
+  assert.deepEqual([1, 21, 23, 60, 100].map(concentrationDC), [10, 10, 11, 30, 30]);
+  const m = { [forge + "Z005"]: 15, [forge + "Z042"]: 5, [forge + "Z025"]: "+5" };
+  assert.equal(concentrationCheck(m, 10), undefined);
+  toggleCondition(m, "concentration");
+  toggleCondition(m, "exhaustionII");
+  assert.equal(concentrationCheck(m, 0), undefined);
+  const check = concentrationCheck(m, 23);
+  assert.ok(check && check !== "lost");
+  assert.equal(check.dc, 11);
+  assert.equal(evaluateNotation(check.plan, "test", { "df-1-0": 10 }).totalValue, 11);
+  toggleCondition(m, "stunned");
+  assert.equal(concentrationCheck(m, 2), "lost");
+  toggleCondition(m, "stunned");
+  m[forge + "Z005"] = 0;
+  assert.equal(concentrationCheck(m, 2), "lost");
 });

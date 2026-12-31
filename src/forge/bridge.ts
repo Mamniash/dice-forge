@@ -1,3 +1,5 @@
+import type { DamageEvent } from "./concentration";
+import { getPluginId } from "../plugin/getPluginId";
 import { NotationError, parseNotation, RollPlan, RollResult } from "./notation";
 
 export const READY = "dice-plus/isReady";
@@ -69,6 +71,7 @@ export function registerBridge(options: {
   identity: PlayerIdentity;
   perform(plan: RollPlan, request: RollRequest): Promise<RollResult>;
   deliverToGm?: (request: RollRequest, response: RollResponse, gms: PlayerIdentity[]) => Promise<void>;
+  onDamage?: (event: DamageEvent) => Promise<void>;
   onError?: (error: unknown) => void;
 }): () => void {
   const { transport, identity, perform, deliverToGm } = options;
@@ -153,5 +156,20 @@ export function registerBridge(options: {
     if (request) void handle(request, connectionId).catch(report);
   });
 
-  return () => { disposed = true; offReady(); offValid(); offRoll(); };
+  const offDamage = transport.on(getPluginId("concentration"), ({ data, connectionId }) => {
+    if (identity.role !== "GM" || connectionId !== identity.connectionId || !options.onDamage) return;
+    const event = data as DamageEvent;
+    if (!event || typeof event.id !== "string" || !event.id || typeof event.targetId !== "string" ||
+        !event.targetId || !Number.isSafeInteger(event.amount) || event.amount <= 0 || !targets.includes(event.target) ||
+        queued.has(event.id) || completed.has(event.id)) return;
+    queued.add(event.id);
+    chain = chain.then(async () => {
+      if (!disposed) await options.onDamage!(event);
+    }).catch(report).finally(() => {
+      queued.delete(event.id);
+      completed.add(event.id);
+      if (completed.size > 500) completed.delete(completed.values().next().value as string);
+    });
+  });
+  return () => { disposed = true; offReady(); offValid(); offRoll(); offDamage(); };
 }

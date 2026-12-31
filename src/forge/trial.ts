@@ -1,4 +1,6 @@
 import { actorMetadata, withExhaustion } from "./forgeRoll";
+import { concentrationChannel } from "./concentration";
+import { readConditions } from "./conditions";
 import { applyTrial } from "./trialConfirmation";
 import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
@@ -9,7 +11,7 @@ import { selectedTarget } from "./targetTool";
 import { defense, forge, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
 
 export type RollStage = "check" | { checkId: string };
-type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
+export type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
 const CHECK_PAUSE = 900;
 
 export function shareAction(entry: HistoryEntry) {
@@ -112,13 +114,20 @@ export async function confirmTrial(id: string, apply: boolean) {
     return;
   }
   if (Date.now() - entry.timestamp > 180000) throw Error("Время подтверждения истекло");
+  let amount = 0;
   await OBR.scene.items.updateItems([trial.targetId], ([item]) => {
     if (!item) throw Error("Цель больше не на этой сцене");
-    applyTrial(item.metadata, entry);
+    const appliedDamage = applyTrial(item.metadata, entry);
+    if (readConditions(item.metadata).concentration) amount = appliedDamage;
   });
   const applied: HistoryEntry = entry.action
     ? { ...entry, trial: undefined, action: { ...entry.action, decision: "applied" } }
     : { ...entry, trial: { ...trial, applied: true } };
   recordHistory(key, applied);
   shareAction(applied);
+  if (amount > 0) {
+    await OBR.broadcast.sendMessage(concentrationChannel, {
+      id: crypto.randomUUID(), targetId: trial.targetId, amount, target: entry.target,
+    }, { destination: "LOCAL" }).catch(console.warn);
+  }
 }

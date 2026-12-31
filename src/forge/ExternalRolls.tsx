@@ -17,6 +17,7 @@ import { attachCheck, criticalDice, decodeVisual, encodeThrows, encodeTransforms
 import { ACTION_HISTORY, isPublicAction, HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
 
 import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry } from "./combatHistory";
+import { runConcentration } from "./concentration";
 import { runTrial, shareAction, type RollStage } from "./trial";
 import { ArenaShadows } from "./ArenaShadows";
 import "./criticalEffects.css";
@@ -287,6 +288,7 @@ export function ExternalRolls() {
         }, followup ? 1600 : 5000));
       });
       unregister = registerBridge({ transport, identity,
+        onDamage: event => runConcentration(event, perform, publishAction),
         perform: (plan, request) => request.playerId === id
           ? runTrial(plan, request, perform, publishAction, role === "GM") : perform(plan, request),
         deliverToGm: async (request, response, gms) => {

@@ -277,10 +277,11 @@ function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total:
 function ActionHeading({ entry }: { entry: HistoryEntry }) {
   const action = entry.action;
   if (!action?.kind) return <>{entry.name}{entry.actionTarget && <> → {entry.actionTarget}</>}</>;
-  const save = action.kind === "save";
+  const concentration = action.kind === "concentration";
+  const save = action.kind === "save" || concentration;
   const attack = action.kind === "attack";
   const actor = entry.name && entry.name !== "GM" && entry.name !== entry.actionTarget ? entry.name : "";
-  const title = save ? (action.repeat ? "Повторный спас" : "Спас") + " " + action.ability
+  const title = concentration ? "Концентрация · ТЕЛ" : save ? (action.repeat ? "Повторный спас" : "Спас") + " " + action.ability
     : attack ? "Атака" : "Урон";
   const actorText = actor && <Box component="span" title={actor} sx={{
     minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", color: save ? "text.secondary" : "text.primary",
@@ -317,11 +318,11 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const pending = gm && entry.trial && !entry.trial.applied && !action?.decision;
   const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
-  const save = action?.kind === "save";
+  const save = action?.kind === "save" || action?.kind === "concentration";
   const effect = action?.effect && effects[action.effect];
   const appliedLabel = action?.kind === "damage" ? "Применён" : "Урон применён";
   const outcome = save ? status : decision === "applied" ? appliedLabel : decision === "cancelled" ? "Урон отменён" : status;
-  const statusColor = outcome === "Промах" || outcome === "Провал" ? "error.main"
+  const statusColor = outcome === "Промах" || outcome === "Провал" || outcome === "Прервана" ? "error.main"
     : outcome === "Урон" || decision === "cancelled" ? "text.primary" : "success.main";
   async function resolve(apply: boolean) {
     setApplying(true);
@@ -358,6 +359,8 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
             </Typography>}
           <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
+          {action?.kind === "concentration" && action.dc !== undefined &&
+            <Typography fontSize={13} fontWeight={600} color="text.secondary">Сл {action.dc}</Typography>}
           {effect?.map(id => <Box key={id} component="img" src={conditionIcon(id)} alt={conditions[id]}
             title={action?.removeEffect ? "Снять · " + conditions[id] : conditions[id]}
             sx={{ width: 23, height: 23, flexShrink: 0,
@@ -384,7 +387,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         </Typography>}
         {error && <Typography fontSize={12} color="error.main">{error}</Typography>}
       </Stack>
-      <Stack direction="row" alignItems="center" gap={0.25} sx={{ flexShrink: 0 }}>
+      {!(action?.kind === "concentration" && !entry.groups) && <Stack direction="row" alignItems="center" gap={0.25} sx={{ flexShrink: 0 }}>
         <Typography color="primary.main" fontWeight={800} sx={{
           fontSize: 24, lineHeight: 1, fontVariantNumeric: "tabular-nums", textAlign: "right",
           width: "3ch", whiteSpace: "nowrap",
@@ -396,7 +399,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
             <PlayCircleOutlineIcon sx={{ fontSize: 18 }} />
           </IconButton>
         </span></Tooltip>
-      </Stack>
+      </Stack>}
     </Stack>
   </Paper>;
 });
