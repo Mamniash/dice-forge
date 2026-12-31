@@ -10,6 +10,17 @@ export interface Badge extends Vector2 {
   radiusY: number;
 }
 
+// Hit testing follows the attached paths that have actually been drawn.
+export const displayedBadges = new Map<string, Badge>();
+
+export function badgeKey(badge: Badge) {
+  return badge.token + "/" + badge.id;
+}
+
+export function sameSlot(a: Badge, b: Badge) {
+  return a.angle === b.angle && a.size === b.size && a.radiusX === b.radiusX && a.radiusY === b.radiusY;
+}
+
 export function conditionLayout(items: Item[], dpi: number) {
   const badges: Badge[] = [];
   for (const token of items) {

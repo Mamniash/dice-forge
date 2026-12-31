@@ -1,6 +1,6 @@
 import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
-import { badgeAt, conditionLayout } from "./conditionLayout";
+import { badgeAt, badgeKey, conditionLayout, displayedBadges, sameSlot } from "./conditionLayout";
 import { createConditionHover } from "./conditionHover";
 import { removeCondition } from "./conditions";
 import { blockedTool } from "./pause";
@@ -135,22 +135,25 @@ async function trackMarkers() {
     refresh();
   });
   refresh();
-  let firstBadge: string | undefined;
+  const removing = new Set<string>();
+  function hitBadge(point: { x: number; y: number }) {
+    const badge = badgeAt(badges, point);
+    if (!badge) return;
+    const shown = displayedBadges.get(badgeKey(badge));
+    if (shown && sameSlot(shown, badge)) return badge;
+  }
+
   function click(point: { x: number; y: number }, double: boolean) {
     if (!gm || !ready) return true;
-    const badge = badgeAt(badges, point);
-    const key = badge && badge.token + "/" + badge.id;
-    if (!double) {
-      firstBadge = key;
-      return !badge;
-    }
-    const previous = firstBadge;
-    firstBadge = undefined;
+    const badge = hitBadge(point);
     if (!badge) return true;
-    if (previous !== key) return false;
+    const key = badgeKey(badge);
+    if (!double || removing.has(key)) return false;
+    tooltip.clear();
+    removing.add(key);
     void OBR.scene.items.updateItems([badge.token], ([token]) => {
       if (token) removeCondition(token.metadata, badge.id);
-    }).catch(console.warn);
+    }).catch(console.warn).finally(() => removing.delete(key));
     return false;
   }
   function toggle(target?: Item) {
@@ -172,7 +175,7 @@ async function trackMarkers() {
   }
   return {
     toggle, click,
-    hoverBadge: (point: { x: number; y: number }) => tooltip.update(ready ? badgeAt(badges, point) : undefined),
+    hoverBadge: (point: { x: number; y: number }) => tooltip.update(ready ? hitBadge(point) : undefined),
     clearBadge: tooltip.clear,
   };
 }
