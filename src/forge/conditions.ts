@@ -1,4 +1,4 @@
-import { effects, type Effect } from "./effects";
+import { effectConditions, type Effect } from "./effects";
 export type { Effect } from "./effects";
 import { getPluginId } from "../plugin/getPluginId";
 import { forge, stat } from "./trialRules";
@@ -123,7 +123,7 @@ export function applyCombatConditions(
 
 export function applyEffect(metadata: Metadata, effect: Effect, source: string) {
   const state = readConditions(metadata);
-  for (const id of effects[effect]) add(state, id, source);
+  for (const id of effectConditions(effect)) add(state, id, source);
   store(metadata, state);
 }
 
@@ -136,7 +136,7 @@ export function resolveSaveEffect(
   }
   if (!success) return;
   const state = readConditions(metadata);
-  for (const id of effects[effect]) {
+  for (const id of effectConditions(effect)) {
     const sources = state[id];
     if (!sources?.includes(source)) continue;
     state[id] = sources.filter(value => value !== source);

@@ -7,6 +7,20 @@ import { actionRule, forge, health, outcome, saveEffectSource } from "../src/for
 import { concentrationCheck, concentrationDC } from "../src/forge/concentrationRules";
 import { evaluateNotation, parseNotation } from "../src/forge/notation";
 
+test("A single save applies a group and a repeat removes only its own effects", () => {
+  const rule = actionRule("Пугало", "1d20{МДР-11:0:Испуг+Паралич}")!;
+  const repeat = actionRule("Пугало", "1d20{МДР-11:0:Паралич+Испуг:Повтор}")!;
+  const source = saveEffectSource("Пугало", rule);
+  assert.equal(source, saveEffectSource("Пугало", repeat));
+  const metadata = {};
+  applyEffect(metadata, "Паралич", "other");
+  resolveSaveEffect(metadata, rule.effect!, source, false, false);
+  assert.deepEqual(readConditions(metadata), { frightened: [source], paralyzed: ["other", source] });
+  resolveSaveEffect(metadata, repeat.effect!, source, true, true);
+  assert.deepEqual(readConditions(metadata), { paralyzed: ["other"] });
+  assert.throws(() => actionRule("GM", "1d20{МДР-11:0:Испуг+Ошибка}"));
+});
+
 test("Manual conditions toggle independently, retaining Forge data", () => {
   const metadata = { [forge + "Z005"]: 12 };
   const independent = conditionIds.filter(id => !id.startsWith("exhaustion"));

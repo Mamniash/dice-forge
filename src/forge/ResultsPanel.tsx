@@ -8,7 +8,7 @@ import BoltOutlinedIcon from "@mui/icons-material/BoltOutlined";
 import SvgIcon from "@mui/material/SvgIcon";
 import { conditions } from "./conditions";
 import { conditionIcon } from "./conditionIcons";
-import { effects } from "./effects";
+import { effectConditions } from "./effects";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
@@ -319,7 +319,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const status = action?.status ?? (entry.actionTarget && !entry.trial ? entry.summary : undefined);
   const decision = action?.decision ?? (entry.trial?.applied ? "applied" : undefined);
   const save = action?.kind === "save" || action?.kind === "concentration";
-  const effect = action?.effect && effects[action.effect];
+  const effect = action?.effect && effectConditions(action.effect);
   const appliedLabel = action?.kind === "damage" ? "Применён" : "Урон применён";
   const outcome = save ? status : decision === "applied" ? appliedLabel : decision === "cancelled" ? "Урон отменён" : status;
   const statusColor = outcome === "Промах" || outcome === "Провал" || outcome === "Прервана" ? "error.main"

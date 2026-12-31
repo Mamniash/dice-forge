@@ -1,4 +1,4 @@
-import { effects, type Effect } from "./effects";
+import { parseEffect, type Effect } from "./effects";
 
 export const forge = "com.battle-system.forge/";
 
@@ -85,13 +85,13 @@ export function formulaRule(notation: string): Rule | undefined {
   const repeat = tag.endsWith(":Повтор");
   if (repeat) tag = tag.slice(0, -":Повтор".length);
   const suffix = tag.split(":").pop()!;
-  const effect = Object.hasOwn(effects, suffix) ? suffix as Effect : undefined;
-  if (effect) tag = tag.slice(0, -effect.length - 1);
+  const effect = parseEffect(suffix);
+  if (effect) tag = tag.slice(0, -suffix.length - 1);
   const save = /^([а-яё]+)-(\d+):(.+)$/i.exec(tag);
   if (repeat && (!save || !effect || save[3] !== "0")) {
     throw Error("Повторный спас требует состояния и нулевого урона");
   }
-  const attackEffect = effect === "Захват" || effect === "Схвачен";
+  const attackEffect = effect?.split("+").every(label => ["Захват", "Схвачен"].includes(label));
   if (!save) {
     if (effect && !attackEffect) throw Error("Для этого состояния нужен спасбросок");
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
