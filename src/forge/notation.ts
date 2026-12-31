@@ -37,6 +37,31 @@ export interface RollPlan {
   rows: { expression: Expression; label?: string; notation: string }[];
 }
 
+export function withD20Dice(plan: RollPlan, blessed: boolean, cursed: boolean): RollPlan {
+  if (!blessed && !cursed) return plan;
+  const physical = [...plan.physical];
+  const hasD20 = (expr: Expression): boolean => {
+    if (expr.kind === "dice") return expr.group.sides === 20;
+    if (expr.kind === "binary") return hasD20(expr.left) || hasD20(expr.right);
+    return expr.kind === "negate" && hasD20(expr.expression);
+  };
+  const rows = plan.rows.map(row => {
+    if (!hasD20(row.expression)) return row;
+    let { expression, notation } = row;
+    for (const operator of ["+", "-"] as const) {
+      if (operator === "+" ? !blessed : !cursed) continue;
+      if (physical.length >= MAX_PHYSICAL_DICE) throw Error("Слишком много кубиков с учётом состояний");
+      const id = "df-" + (physical.length + 1);
+      physical.push({ id: id + "-0", type: "D4" });
+      const group = { sides: 4, logicalDice: [{ id, physicalIds: [id + "-0"] }], modifiers: [] };
+      expression = { kind: "binary", operator, left: expression, right: { kind: "dice", group } };
+      notation += operator + "1d4";
+    }
+    return { ...row, expression, notation };
+  });
+  return { ...plan, physical, rows };
+}
+
 export interface DiceResult {
   diceId: string;
   rollId: string;

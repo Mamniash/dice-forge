@@ -176,9 +176,18 @@
 }
 .df-save-dice {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: center;
   gap: 4px;
+}
+.df-save-dice [data-die="d4"] {
+  width: 21px;
+  height: 23px;
+  background: #ffffff24;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
 }
 .df-combat-table tbody tr { transition: background-color 120ms ease; }
 @media (prefers-reduced-motion: reduce) { .df-combat-arriving { animation: none; } }

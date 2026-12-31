@@ -1,4 +1,4 @@
-import OBR, { buildPath, Command, Item, PathCommand } from "@owlbear-rodeo/sdk";
+import OBR, { type Path, buildPath, Command, Item, PathCommand } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
 import { readConditions, syncHeroConditions, undoKey } from "./conditions";
 import { forge, stat } from "./trialRules";
@@ -62,45 +62,97 @@ export async function registerConditions() {
     if (!ready) return;
     let previous = new Map<string, { hp: number; undo: unknown }>();
     let initialized = false;
-    let current: Item[] = [];
+    const current = new Map<string, { badge: Badge; paths: Path[]; opacity: number }>();
+    let first = true;
     let latest: Item[] = [];
     let dpi = 0;
     let pending = false;
     let queue = Promise.all([
       OBR.scene.grid.getDpi(), OBR.scene.local.getItems(item => item.metadata[marker] !== undefined),
-    ]).then(([value, stale]) => { dpi = value; current = stale; }).catch(console.error);
+    ]).then(([value, stale]) => { dpi = value;
+      if (scene === generation && stale.length) return OBR.scene.local.deleteItems(stale.map(item => item.id)); }).catch(console.error);
 
     async function redraw() {
       pending = false;
       if (scene !== generation || !dpi) return;
-      const wanted = new Map<string, Badge>();
-      for (const badge of conditionLayout(latest, dpi)) {
-        // The attachment follows position changes, including in-progress drags.
-        const key = [badge.token, badge.id, badge.angle, badge.size, badge.radiusX, badge.radiusY].join("/");
-        wanted.set(key, badge);
-      }
-      const existing = new Map(current.map(item => [String(item.metadata[marker]), item]));
-      const add: Item[] = [];
-      const keep = new Set<string>();
+      const wanted = new Map(conditionLayout(latest, dpi).map(b => [b.token + "/" + b.id, b]));
+      const add: Path[] = [];
       for (const [key, badge] of wanted) {
-        const base = existing.get(key + "/base");
-        const symbol = existing.get(key + "/symbol");
-        const detail = existing.get(key + "/detail");
-        if (base && symbol && detail) {
-          keep.add(base.id);
-          keep.add(symbol.id);
-          keep.add(detail.id);
-        } else add.push(...buildBadge(badge, key));
+        if (current.has(key)) continue;
+        const paths = buildBadge(badge, key);
+        const opacity = first ? 1 : 0;
+        if (!first) {
+          for (const path of paths) {
+            path.style.fillOpacity = path.style.strokeOpacity = 0;
+            path.scale = { x: badge.size / 40, y: badge.size / 40 };
+          }
+        }
+        current.set(key, { badge, paths, opacity });
+        add.push(...paths);
       }
-      const remove = current.filter(item => !keep.has(item.id));
-      if (remove.length) {
-        await OBR.scene.local.deleteItems(remove.map(item => item.id));
-        current = current.filter(item => keep.has(item.id));
+      first = false;
+      if (add.length) await OBR.scene.local.addItems(add);
+      if (scene !== generation) return;
+
+      const changes = [...current].filter(([key, item]) => {
+        const next = wanted.get(key);
+        return !next || item.opacity !== 1 || next.angle !== item.badge.angle ||
+          next.radiusX !== item.badge.radiusX || next.radiusY !== item.badge.radiusY;
+      });
+      if (!changes.length) return;
+      const start = performance.now();
+      const tokens = new Set(latest.filter(item => item.visible !== false).map(item => item.id));
+      for (const [key, item] of changes) {
+        if (!tokens.has(item.badge.token)) current.delete(key);
       }
-      if (scene === generation && add.length) {
-        await OBR.scene.local.addItems(add);
-        current.push(...add);
+      const active = changes.filter(([key]) => current.has(key));
+      const remove = changes.filter(([key]) => !current.has(key)).flatMap(([, item]) => item.paths.map(p => p.id));
+      if (remove.length) await OBR.scene.local.deleteItems(remove);
+      if (!active.length) return;
+      const ids = active.flatMap(([, item]) => item.paths.map(p => p.id));
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const offset = (b: Badge) => ({ x: b.radiusX * Math.cos(b.angle), y: b.radiusY * Math.sin(b.angle) });
+      let previousProgress = 0;
+      while (scene === generation && previousProgress < 1) {
+        const now = reduced ? start + 145 : await new Promise<number>(resolve => requestAnimationFrame(resolve));
+        if (scene !== generation) return;
+        const progress = 1 - Math.pow(1 - Math.min(1, Math.max(0, now - start) / 145), 2);
+        const delta = progress - previousProgress;
+        await OBR.scene.local.updateItems<Path>(ids, paths => {
+          const byId = new Map(paths.map(path => [path.id, path]));
+          for (const [key, item] of active) {
+            const next = wanted.get(key);
+            const from = offset(item.badge);
+            const to = next ? offset(next) : from;
+            const opacity = item.opacity + ((next ? 1 : 0) - item.opacity) * progress;
+            const size = item.badge.size + ((next?.size ?? item.badge.size) - item.badge.size) * progress;
+            const scale = size / 32 * (.8 + .2 * opacity);
+            for (const part of item.paths) {
+              const path = byId.get(part.id);
+              if (!path) continue;
+              path.position.x += (to.x - from.x) * delta;
+              path.position.y += (to.y - from.y) * delta;
+              path.scale = { x: scale, y: scale };
+              path.style.fillOpacity = opacity;
+              path.style.strokeOpacity = part === item.paths[0] ? opacity : 0;
+            }
+          }
+        }, true);
+        previousProgress = progress;
       }
+      if (scene !== generation) return;
+      const expired: string[] = [];
+      for (const [key, item] of active) {
+        const next = wanted.get(key);
+        if (next) {
+          item.badge = next;
+          item.opacity = 1;
+        } else {
+          expired.push(...item.paths.map(p => p.id));
+          current.delete(key);
+        }
+      }
+      if (expired.length) await OBR.scene.local.deleteItems(expired);
     }
 
     function update(items: Item[]) {

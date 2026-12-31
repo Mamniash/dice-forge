@@ -17,7 +17,7 @@ import type { CombatRow } from "./combatHistory";
 
 function SaveDice({ row }: { row: CombatRow }) {
   if (!row.dice || row.modifier === undefined || row.total === undefined) return <Typography fontSize={12} color="text.secondary">—</Typography>;
-  const keptIndex = row.dice.indexOf(row.total - row.modifier);
+  const keptIndex = row.dice.indexOf(row.total - row.modifier - (row.d4 ?? []).reduce((sum, n) => sum + n, 0));
   return <div className="df-save-dice">
     <Stack direction="row" alignItems="center" gap={0.45} justifyContent="center" useFlexGap>
       {row.dice.map((die, index) => <Box component="span" key={index} className="df-history-die" data-die="d20" sx={{
@@ -26,6 +26,10 @@ function SaveDice({ row }: { row: CombatRow }) {
         opacity: index === keptIndex ? 1 : 0.4, textDecoration: index === keptIndex ? "none" : "line-through",
       }}>{die}</Box>)}
     </Stack>
+    {row.d4?.map((value, i) => <Stack key={i} direction="row" alignItems="center" gap={0.25}>
+      <Typography fontSize={12}>{value > 0 ? "+" : "−"}</Typography>
+      <span className="df-history-die" data-die="d4">{Math.abs(value)}</span>
+    </Stack>)}
     <Typography fontSize={12} fontWeight={600} color="text.secondary"
       sx={{ width: "2ch", textAlign: "left", whiteSpace: "nowrap" }}>
       {row.modifier ? (row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`) : null}

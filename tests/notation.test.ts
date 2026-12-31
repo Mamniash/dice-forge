@@ -1,4 +1,4 @@
-import { actorMetadata, withExhaustion } from "../src/forge/forgeRoll";
+import { actorMetadata, withRollConditions } from "../src/forge/forgeRoll";
 import { toggleCondition } from "../src/forge/conditions";
 import { forge } from "../src/forge/trialRules";
 import type { Item } from "@owlbear-rodeo/sdk";
@@ -103,11 +103,26 @@ test("Forge d20 penalties affect the check only, preserving natural faces and da
   assert.equal(source, actor);
   const plan = parseNotation("2d20kh1+7, 1d8+4, 2d20kl1+2");
   const faces = Object.fromEntries(plan.physical.map((d, i) => [d.id, [3, 20, 6, 12, 4][i]]));
-  const result = evaluateNotation(withExhaustion(plan, source), "roll", faces);
+  const result = evaluateNotation(withRollConditions(plan, source), "roll", faces);
   assert.equal(result.totalValue, 23 + 10 + 2);
   assert.deepEqual(result.groups.map(g => g.total), [20, 6, 4]);
   assert.equal(evaluateNotation(plan, "manual", faces).totalValue, 43);
-  assert.equal(evaluateNotation(withExhaustion(parseNotation("1d20+2"), target), "save", { "df-1-0": 8 }).totalValue, 0);
+  assert.equal(evaluateNotation(withRollConditions(parseNotation("1d20+2"), target), "save", { "df-1-0": 8 }).totalValue, 0);
+});
+
+test("Bless and bane roll separately once after advantage, excluding checks and damage", () => {
+  const metadata = {};
+  toggleCondition(metadata, "blessed");
+  toggleCondition(metadata, "cursed");
+  toggleCondition(metadata, "exhaustionI");
+  const base = parseNotation("2d20kh1+7,1d8");
+  const plan = withRollConditions(base, metadata);
+  assert.deepEqual(plan.physical.map(d => d.type), ["D20", "D20", "D8", "D4", "D4"]);
+  const result = evaluateNotation(plan, "roll", { "df-1-0": 3, "df-2-0": 20, "df-3-0": 5, "df-4-0": 4, "df-5-0": 1 });
+  assert.equal(result.totalValue, 33);
+  assert.equal(result.groups[2].isNegative, true);
+  assert.equal(withRollConditions(base, metadata, false).physical.length, 3);
+  assert.equal(base.physical.length, 3);
 });
 
 test("Identical actors with different exhaustion need an explicit selection", () => {

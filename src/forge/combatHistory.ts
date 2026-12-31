@@ -12,6 +12,7 @@ export interface CombatRow {
   effects?: Condition[];
   dice?: number[];
   modifier?: number;
+  d4?: number[];
 }
 
 export type CombatDecision = "pending" | "applied" | "cancelled" | "undone";
@@ -65,9 +66,15 @@ export function combatHistoryEntry(data: unknown): HistoryEntry | undefined {
     if (saves) {
       const dice = row.dice;
       const modifier = row.modifier;
+      const d4 = row.d4 ?? [];
+      const validD4 = Array.isArray(d4) && d4.length <= 2 &&
+        d4.every(n => integer(n) && Math.abs(n) >= 1 && Math.abs(n) <= 4);
+      const adjustment = validD4 ? d4.reduce((sum, n) => sum + n, 0) : 0;
       const detailed = Array.isArray(dice) && dice.length >= 1 && dice.length <= 2 &&
-        dice.every(value => integer(value) && value >= 1 && value <= 20) && modifier !== undefined && integer(modifier) && dice.includes(row.total! - modifier);
-      return { name: row.name, total: row.total, success: row.success, ...(detailed ? { dice, modifier } : {}) };
+        dice.every(value => integer(value) && value >= 1 && value <= 20) && modifier !== undefined &&
+        integer(modifier) && validD4 && dice.includes(row.total! - modifier - adjustment);
+      return { name: row.name, total: row.total, success: row.success,
+        ...(detailed ? { dice, modifier, ...(d4.length ? { d4 } : {}) } : {}) };
     }
     return { name: row.name, damage: row.damage, ...(row.effects?.length ? { effects: row.effects } : {}) };
   });

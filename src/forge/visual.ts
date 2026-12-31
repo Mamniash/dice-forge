@@ -98,7 +98,10 @@ export function decodeVisual(message: VisualMessage): { roll: DiceRoll; throws: 
   if (message.previous) {
     const check = message.previous;
     if (!check.check || check.previous || !check.transforms || check.private !== message.private ||
-        check.dice?.length > 2 || !check.dice?.every(die => die.type === "D20")) {
+        !Array.isArray(check.dice) || !check.dice.some(die => die.type === "D20") ||
+        check.dice.filter(die => die.type === "D20").length > 2 ||
+        check.dice.filter(die => die.type === "D4").length > 2 ||
+        !check.dice.every(die => die.type === "D20" || die.type === "D4")) {
       throw new Error("Invalid previous roll");
     }
     decodeVisual(check);

@@ -1,5 +1,5 @@
 import { readConditions } from "./conditions";
-import { withExhaustion } from "./forgeRoll";
+import { withRollConditions } from "./forgeRoll";
 import { parseNotation } from "./notation";
 import { saveModifier, forge, stat } from "./trialRules";
 
@@ -15,5 +15,5 @@ export function concentrationCheck(metadata: Record<string, unknown>, amount: nu
   const dc = concentrationDC(amount);
   const con = saveModifier("ТЕЛ", metadata) ?? 0;
   const notation = "1d20" + (con < 0 ? "" : "+") + con;
-  return { dc, plan: withExhaustion(parseNotation(notation), metadata) };
+  return { dc, plan: withRollConditions(parseNotation(notation), metadata) };
 }

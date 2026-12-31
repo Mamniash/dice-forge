@@ -1,4 +1,4 @@
-import { actorMetadata, withExhaustion } from "./forgeRoll";
+import { actorMetadata, withRollConditions } from "./forgeRoll";
 import { concentrationChannel } from "./concentration";
 import { readConditions } from "./conditions";
 import { applyTrial } from "./trialConfirmation";
@@ -35,7 +35,8 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   }
   if (!action || !gm || !action.save) {
     const [items, selected] = await Promise.all([OBR.scene.items.getItems(), OBR.player.getSelection()]);
-    plan = withExhaustion(plan, actorMetadata(items, actor, selected ?? [], request.diceNotation));
+    const metadata = actorMetadata(items, actor, selected ?? [], request.diceNotation);
+    plan = withRollConditions(plan, metadata, Boolean(action && !action.save));
   }
   if (!action || !gm) return perform(plan, request);
   const targetId = await selectedTarget();
@@ -51,7 +52,7 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const name = String(m[forge + "name"]);
   const save = Boolean(action.save);
   const saveDice = /^2d20k[hl]1/i.exec(actionNotation(request.diceNotation).trim())?.[0] ?? "1d20";
-  const check = save ? withExhaustion(parseNotation(saveDice + (value < 0 ? "" : "+") + value), m) : plan;
+  const check = save ? withRollConditions(parseNotation(saveDice + (value < 0 ? "" : "+") + value), m) : plan;
   const result = await perform(check, request, "check");
   const dice = result.groups[0].dice;
   const natural = dice.find(d => d.kept)!.value;

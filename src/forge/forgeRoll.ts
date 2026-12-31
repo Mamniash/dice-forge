@@ -1,13 +1,16 @@
 import type { Item } from "@owlbear-rodeo/sdk";
-import { exhaustionPenalty } from "./conditions";
-import type { RollPlan } from "./notation";
+import { exhaustionPenalty, readConditions } from "./conditions";
+import { withD20Dice, type RollPlan } from "./notation";
 import { actionNotation, forge } from "./trialRules";
 
 const normalize = (text: string) => text.normalize("NFKC").replace(/[\s\u200B-\u200D\u2060]/g, "").toLowerCase();
 
-export function withExhaustion(plan: RollPlan, metadata?: Record<string, unknown>) {
+export function withRollConditions(plan: RollPlan, metadata?: Record<string, unknown>, attackOrSave = true) {
   const d20Penalty = metadata ? exhaustionPenalty(metadata) : 0;
-  return d20Penalty ? { ...plan, d20Penalty } : plan;
+  const adjusted = d20Penalty ? { ...plan, d20Penalty } : plan;
+  if (!metadata || !attackOrSave) return adjusted;
+  const state = readConditions(metadata);
+  return withD20Dice(adjusted, Boolean(state.blessed), Boolean(state.cursed));
 }
 
 export function actorMetadata(items: Item[], actor: string, selected: string[], notation: string) {
@@ -29,9 +32,12 @@ export function actorMetadata(items: Item[], actor: string, selected: string[], 
   // Identical units with the same penalty can be resolved without guessing an individual.
   const possible = matches.length ? matches : named;
   if (!possible.length) return;
-  const penalty = exhaustionPenalty(possible[0].metadata);
-  if (possible.some(item => exhaustionPenalty(item.metadata) !== penalty)) {
-    throw Error("Выдели бросающего на карте, чтобы учесть его истощение");
+  const modifiers = (item: Item) => {
+    const state = readConditions(item.metadata);
+    return [exhaustionPenalty(item.metadata), !!state.blessed, !!state.cursed].join("/");
+  };
+  if (possible.some(item => modifiers(item) !== modifiers(possible[0]))) {
+    throw Error("Выдели бросающего на карте, чтобы учесть его состояния");
   }
   return possible[0].metadata;
 }
