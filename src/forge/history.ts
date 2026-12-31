@@ -1,5 +1,5 @@
 import { effects, type Effect } from "./effects";
-import type { CombatEvent, CombatRow } from "./combatHistory";
+import type { CombatEvent, CombatRow, CombatTarget, CombatDecision } from "./combatHistory";
 import type { RollTarget } from "./bridge";
 import { getPluginId } from "../plugin/getPluginId";
 import type { RollResult } from "./notation";
@@ -52,7 +52,8 @@ export interface HistoryEntry {
     decision?: "applied" | "cancelled";
     reminder?: string;
   };
-  combat?: { kind: CombatEvent["kind"]; rows: CombatRow[] };
+  combat?: { kind: CombatEvent["kind"]; rows: CombatRow[]; decision?: CombatDecision; actor?: string };
+  combatTargets?: CombatTarget[];
 }
 
 export function entryFromResult(result: RollResult, name: string, target: RollTarget, timestamp = Date.now()): HistoryEntry {
@@ -85,6 +86,11 @@ export function mergeHistory(entries: HistoryEntry[], entry: HistoryEntry): Hist
   if (previous?.action && (!entry.action || previous.action.decision ||
       (previous.action.damage && !entry.action.damage))) return entries;
   // The detailed save event replaces its raw roll, even if messages arrive out of order.
+  if (previous?.combat?.decision && entry.combat) {
+    const prior = previous.combat.decision;
+    if (prior === "cancelled" || prior === "undone" || (prior === "applied" && entry.combat.decision !== "undone") ||
+        (prior === "pending" && entry.combat.decision === "pending" && previous.combatTargets)) return entries;
+  }
   if (previous?.combat && !entry.combat) entry = { ...previous, replay: previous.replay ?? entry.replay };
   else if (entry.combat && previous) entry = { ...entry, replay: entry.replay ?? previous.replay };
   return [entry, ...entries.filter(item => item.id !== entry.id)]

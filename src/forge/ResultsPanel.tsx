@@ -217,7 +217,7 @@ export function ResultsPanel() {
 
   return <Box component="div" className="df-results"
     onMouseDownCapture={event => {
-      if (event.button === 0 && !(event.target as Element).closest(".simplebar-track")) {
+      if (event.button === 0 && !(event.target as Element).closest(".simplebar-track, input")) {
         event.preventDefault();
         window.getSelection()?.removeAllRanges();
       }
@@ -235,7 +235,7 @@ export function ResultsPanel() {
           {entries.length === 0 && <Paper elevation={1} sx={{ alignSelf: "flex-end", px: 1.5, py: 1, borderRadius: "8px", bgcolor: theme => theme.palette.mode === "dark" ? lighten(theme.palette.background.paper, 0.06) : theme.palette.background.paper, backgroundImage: "none" }}>
             <Typography color="text.secondary" textAlign="center" variant="body2">{cleared ? "История очищена" : "Пока нет записей"}</Typography>
           </Paper>}
-          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} /> :
+          {[...entries].reverse().map(entry => entry.combat ? <CombatResultCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} /> :
             <ResultCard key={entry.id} entry={entry} gm={view.gm} refresh={view.refresh} arriving={entry.id === arriving && entry.id === newestId} onReplay={replay} />)}
         </Stack>
       </SimpleBar>

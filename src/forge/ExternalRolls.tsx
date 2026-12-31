@@ -16,7 +16,8 @@ import { createPrivateRelay } from "./privateRelay";
 import { attachCheck, criticalDice, decodeVisual, encodeThrows, encodeTransforms, selectedStyle, VisualMessage } from "./visual";
 import { ACTION_HISTORY, isPublicAction, HistoryEntry, entryFromResult, historyKey, isHistoryEntry, recordHistory, readHistory, REPLAY_CHANNEL, withReplay } from "./history";
 
-import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry } from "./combatHistory";
+import { prepareDamage } from "./combatConfirmation";
+import { COMBAT_HISTORY_CHANNEL, combatHistoryEntry, type CombatEvent } from "./combatHistory";
 import { runConcentration } from "./concentration";
 import { runTrial, shareAction, type RollStage } from "./trial";
 import { ArenaShadows } from "./ArenaShadows";
@@ -248,17 +249,26 @@ export function ExternalRolls() {
       });
       offCombat = OBR.broadcast.onMessage(COMBAT_HISTORY_CHANNEL, ({ data, connectionId: sender }) => {
         const combat = combatHistoryEntry(data);
-        if (!combat) return;
-        const entry = withReplay(combat, saveVisuals.current.get(combat.id));
-        saveVisuals.current.delete(combat.id);
-        if (sender === connectionId) {
-          if (role === "GM") publishEntry(entry);
-          return;
-        }
-        if (entry.target !== "everyone") return;
-        void transport.players().then(players => {
-          if (!disposed && players.some(player => player.connectionId === sender && player.role === "GM")) publishEntry(entry);
-        }).catch(console.warn);
+        if (!combat || (sender !== connectionId && combat.target !== "everyone")) return;
+        const event = data as CombatEvent;
+        void (async () => {
+          const author = sender === connectionId ? identity : (await transport.players()).find(p => p.connectionId === sender);
+          if (!author || disposed || (author.role !== "GM" && (event.kind !== "saves" || !event.proposal || event.target !== "everyone"))) return;
+          const entry = withReplay(combat, saveVisuals.current.get(combat.id));
+          saveVisuals.current.delete(combat.id);
+          publishEntry(entry);
+          if (role !== "GM" || !event.proposal) return;
+          const pending = await prepareDamage(event, entry, author.name);
+          if (!pending || disposed) return;
+          publishEntry(pending);
+          if (pending.target === "everyone") {
+            const publicEvent = { id: pending.id, timestamp: pending.timestamp, target: pending.target, ...pending.combat };
+            await transport.send(COMBAT_HISTORY_CHANNEL, publicEvent, "REMOTE");
+          }
+        })().catch(error => {
+          console.warn(error);
+          if (role === "GM") void OBR.notification.show("Не удалось подготовить урон. Проверь цели в Forge", "WARNING");
+        });
       });
       offReplay = OBR.broadcast.onMessage(REPLAY_CHANNEL, ({ data, connectionId: sender }) => {
         if (sender !== connectionId || pending.current || !data || typeof data !== "object") return;

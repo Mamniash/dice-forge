@@ -23,7 +23,7 @@ test("only well-formed history entries are accepted from the room", () => {
   assert.equal(isHistoryEntry({ ...entry("one", 1), target: "unknown" }), false);
 });
 
-import { combatHistoryEntry } from "../src/forge/combatHistory";
+import { combatHistoryEntry, proposedDamage, type CombatEvent } from "../src/forge/combatHistory";
 
 test("combat saves replace the matching raw roll in either message order", () => {
   const raw = entry("save", 1);
@@ -170,4 +170,21 @@ test("Only concentration exposes its DC in public action cards", () => {
   assert.ok(isPublicAction(shared));
   assert.equal(isPublicAction({ ...shared, action: { ...shared.action, dc: 31 } }), false);
   assert.equal(publicAction({ ...concentration, action: { kind: "save", status: "Успех", dc: 13 } }).action?.dc, undefined);
+});
+
+test("Damage proposals are distinct from saves, never include HP and cannot reopen after a decision", () => {
+  const event: CombatEvent = {
+    id: "roll", kind: "saves", target: "everyone", timestamp: 100, ability: "dex",
+    rows: [{ name: "Ашёт", total: 9, success: false }, { name: "Гон", total: 17, success: true }],
+    proposal: [{ id: "a", amount: 8 }, { id: "b", amount: 4 }],
+  };
+  const save = combatHistoryEntry(event)!;
+  const pending = proposedDamage(event, save, "Игрок")!;
+  assert.equal(pending.id, "roll/damage");
+  assert.deepEqual(pending.rows, [{ name: "Ашёт", damage: 8 }, { name: "Гон", damage: 4 }]);
+  assert.equal(pending.proposal, undefined);
+  const applied = combatHistoryEntry({ ...pending, decision: "applied" })!;
+  assert.equal(mergeHistory([applied], combatHistoryEntry(pending)!)[0].combat?.decision, "applied");
+  assert.equal(proposedDamage({ ...event, proposal: [{ id: "a", amount: 8 }, { id: "a", amount: 4 }] }, save, "GM"), undefined);
+  assert.equal(proposedDamage({ ...event, proposal: [{ id: "a", amount: 0 }, { id: "b", amount: 0 }] }, save, "GM"), undefined);
 });

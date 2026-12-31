@@ -5,6 +5,9 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import ShieldOutlinedIcon from "@mui/icons-material/ShieldOutlined";
 import BoltOutlinedIcon from "@mui/icons-material/BoltOutlined";
+import CheckRoundedIcon from "@mui/icons-material/CheckRounded";
+import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import { confirmCombat } from "./combatConfirmation";
 import UndoIcon from "@mui/icons-material/Undo";
 import { memo, useState } from "react";
 import type { HistoryEntry } from "./history";
@@ -28,13 +31,29 @@ function SaveDice({ row }: { row: CombatRow }) {
   </div>;
 }
 
-export const CombatResultCard = memo(function CombatResultCard({ entry, arriving, onReplay }: {
+export const CombatResultCard = memo(function CombatResultCard({ entry, arriving, onReplay, gm, refresh }: {
+  gm: boolean; refresh: () => void;
   entry: HistoryEntry; arriving: boolean; onReplay: (entry: HistoryEntry) => void;
 }) {
   const combat = entry.combat!;
   const saves = combat.kind === "saves";
   const [expanded, setExpanded] = useState(false);
-  const undo = combat.kind === "undo";
+  const undo = combat.kind === "undo" || combat.decision === "undone";
+  const pending = gm && entry.combatTargets && combat.decision === "pending";
+  const canUndo = gm && entry.combatTargets && combat.decision === "applied";
+  const [values, setValues] = useState(() => combat.rows.map(row => String(row.damage ?? 0)));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function resolve(operation: "apply" | "cancel" | "undo") {
+    setBusy(true);
+    setError("");
+    try {
+      await confirmCombat(entry.id, operation, values.map(Number));
+      refresh();
+    } catch (error) {
+      setError(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  }
   const Icon = saves ? ShieldOutlinedIcon : undo ? UndoIcon : BoltOutlinedIcon;
   const accent = saves ? "primary" : undo ? "success" : "error";
 
@@ -50,8 +69,19 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
           <Typography fontSize={15} fontWeight={750} noWrap>{entry.name}</Typography>
           {entry.target !== "everyone" && <LockOutlinedIcon titleAccess="Только я" sx={{ fontSize: 13, color: "text.secondary" }} />}
         </Stack>
+        {combat.actor && <Typography noWrap color="text.secondary" fontSize={11}>{combat.actor}</Typography>}
         {saves && <Typography color="text.secondary" fontSize={11}>{entry.notation.split("·")[0].trim()}</Typography>}
       </Stack>
+      {pending && <>
+        <IconButton aria-label="Применить урон" size="small" disabled={busy || values.some(v => !/^\d+$/.test(v))}
+          onClick={() => resolve("apply")} sx={{ color: "#fff", bgcolor: "success.dark", borderRadius: "6px",
+            "&:hover": { bgcolor: "success.main" } }}><CheckRoundedIcon fontSize="small" /></IconButton>
+        <IconButton aria-label="Отменить урон" size="small" disabled={busy} onClick={() => resolve("cancel")}
+          sx={{ color: "#fff", bgcolor: "error.dark", borderRadius: "6px",
+            "&:hover": { bgcolor: "error.main" } }}><CloseRoundedIcon fontSize="small" /></IconButton>
+      </>}
+      {canUndo && <IconButton aria-label="Отменить применение" size="small" disabled={busy}
+        onClick={() => resolve("undo")}><UndoIcon fontSize="small" /></IconButton>}
       {entry.replay && <Tooltip title="Воспроизвести анимацию" enterDelay={350} disableInteractive>
         <span><IconButton size="small" aria-label="Просмотреть прежний бросок" onClick={() => onReplay(entry)}><PlayCircleOutlineIcon fontSize="small" /></IconButton></span>
       </Tooltip>}
@@ -61,6 +91,7 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
         </IconButton>
       </Tooltip>
     </Stack>
+    {error && <Typography color="error.main" fontSize={12} sx={{ px: 1, pb: 1 }}>{error}</Typography>}
     <Box component="div" className={`df-card-details ${expanded ? "df-card-details-open" : ""}`} aria-hidden={!expanded}>
       <Box component="div" sx={{ minHeight: 0, overflow: "hidden" }}>
         <Box component="div" sx={{ mx: 1.15, mb: 1.1, border: "1px solid", borderColor: "divider", borderRadius: "8px", overflow: "hidden",
@@ -84,7 +115,17 @@ export const CombatResultCard = memo(function CombatResultCard({ entry, arriving
                   fontSize: 11, fontWeight: 700, whiteSpace: "nowrap", color: row.success ? "success.main" : "error.main",
                   bgcolor: theme => alpha(theme.palette[row.success ? "success" : "error"].main, 0.14) }}>{row.success ? "✓ Успех" : "× Провал"}</Box></td>
               </> : <>
-                <td><Typography fontSize={17} fontWeight={800} color={row.damage ? `${accent}.main` : "text.secondary"}>{row.damage === 0 ? "0" : `${undo ? "+" : "−"}${row.damage}`}</Typography></td>
+                <td>{pending ? <Box component="input" type="number" min={0} step={1} value={values[index]}
+                  aria-label={"Урон · " + row.name} disabled={busy}
+                  onChange={event => {
+                    const value = event.target.value;
+                    setValues(old => old.map((v, i) => i === index ? value : v));
+                  }}
+                  sx={{ width: "100%", textAlign: "center", fontSize: 15, fontWeight: 700, borderRadius: "6px",
+                    color: "text.primary", bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }} />
+                  : <Typography fontSize={17} fontWeight={800} color={row.damage ? `${accent}.main` : "text.secondary"}>
+                    {row.damage === 0 ? "0" : `${undo ? "+" : "−"}${row.damage}`}
+                  </Typography>}</td>
               </>}
             </tr>)}</tbody>
           </table>
