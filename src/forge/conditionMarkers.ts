@@ -126,7 +126,7 @@ export async function registerConditions() {
           for (const [key, badge] of wanted) {
             if (current.has(key)) continue;
             const paths = buildBadge(badge, key);
-            const pose = { badge, opacity: instant ? 1 : badge.id.startsWith("exhaustion") ? 0.35 : 0 };
+            const pose = { badge, opacity: instant ? 1 : badge.id.startsWith("exhaustion") ? 0.35 : 0.18 };
             if (!instant) {
               for (const path of paths) {
                 path.style.fillOpacity = pose.opacity;

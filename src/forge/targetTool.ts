@@ -2,6 +2,7 @@ import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@ow
 import { getPluginId } from "../plugin/getPluginId";
 import { badgeAt, badgeKey, conditionLayout, visibleBadges } from "./conditionLayout";
 import { createConditionHover } from "./conditionHover";
+import { conditionClicks } from "./conditionClicks";
 import { removeCondition } from "./conditions";
 import { blockedTool } from "./pause";
 
@@ -136,27 +137,31 @@ async function trackMarkers() {
   });
   refresh();
   const removing = new Set<string>();
-  let removals = Promise.resolve();
+  const removals = new Map<string, Promise<void>>();
   function hitBadge(point: { x: number; y: number }) {
     return badgeAt(visibleBadges(badges), point);
   }
 
-  function click(point: { x: number; y: number }, double: boolean) {
-    if (!gm || !ready) return true;
-    const badge = hitBadge(point);
-    if (!badge) return true;
+  function removeBadge(badge: NonNullable<ReturnType<typeof hitBadge>>) {
+    if (!gm || !ready) return;
     const key = badgeKey(badge);
-    if (!double || removing.has(key)) return false;
+    if (removing.has(key)) return;
     tooltip.clear();
     removing.add(key);
-    removals = removals.then(async () => {
+    const previous = removals.get(badge.token) ?? Promise.resolve();
+    const write = previous.then(async () => {
       if (!ready || !gm) return;
       await OBR.scene.items.updateItems([badge.token], ([token]) => {
         if (token) removeCondition(token.metadata, badge.id);
       });
-    }).catch(console.warn).finally(() => removing.delete(key));
-    return false;
+    }).catch(console.warn).finally(() => {
+      removing.delete(key);
+      if (removals.get(badge.token) === write) removals.delete(badge.token);
+    });
+    removals.set(badge.token, write);
   }
+  const clicks = conditionClicks(removeBadge);
+  const interactiveBadge = (point: { x: number; y: number }) => gm && ready ? hitBadge(point) : undefined;
   function toggle(target?: Item) {
     const id = target?.layer === "CHARACTER" ? target.id : "";
     const next = id === metadata[tool] ? "" : id;
@@ -175,7 +180,7 @@ async function trackMarkers() {
     }).finally(() => { writing--; });
   }
   return {
-    toggle, click,
+    toggle, clicks, interactiveBadge,
     hoverBadge: (point: { x: number; y: number }) => tooltip.update(ready ? hitBadge(point) : undefined),
     clearBadge: tooltip.clear,
   };
@@ -192,13 +197,14 @@ export async function registerTargetTool() {
       });
     });
   }
-  const { toggle, click, hoverBadge, clearBadge } = await trackMarkers();
+  const { toggle, clicks, interactiveBadge, hoverBadge, clearBadge } = await trackMarkers();
   const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
   let hover: Item | undefined;
   let hasPointer = false;
   let firstPressUntil = 0;
 
   function resetPointer() {
+    clicks.reset();
     clearBadge();
     hover = undefined;
     hasPointer = false;
@@ -214,8 +220,8 @@ export async function registerTargetTool() {
       { cursor: "move" },
     ],
     preventDrag: {},
-    onToolClick: (_, event) => click(event.pointerPosition, false),
-    onToolDoubleClick: (_, event) => click(event.pointerPosition, true),
+    onToolClick: (_, event) => !interactiveBadge(event.pointerPosition),
+    onToolDoubleClick: (_, event) => !interactiveBadge(event.pointerPosition),
     onToolMove: (_, event) => {
       hoverBadge(event.pointerPosition);
       hover = event.target;
@@ -226,12 +232,17 @@ export async function registerTargetTool() {
       firstPressUntil = 0;
     },
     onToolDown: (_, event) => {
+      clicks.down(interactiveBadge(event.pointerPosition));
       clearBadge();
       firstPressUntil = 0;
       hover = event.target;
       hasPointer = true;
     },
-    onToolUp: (_, event) => { hover = event.target; },
+    onToolUp: (_, event) => {
+      clicks.up(interactiveBadge(event.pointerPosition), performance.now());
+      hover = event.target;
+    },
+    onToolDragStart: clicks.reset,
     onToolDragMove: clearBadge,
     onToolDragEnd: (_, event) => { hover = event.target; },
     onToolDragCancel: resetPointer,

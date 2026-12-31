@@ -1,6 +1,7 @@
 import type { Image } from "@owlbear-rodeo/sdk";
 import { badgeAt, conditionLayout, displayedBadges, visibleBadges, badgeKey } from "../src/forge/conditionLayout";
 import { badgePose } from "../src/forge/conditionMotion";
+import { conditionClicks } from "../src/forge/conditionClicks";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyCombatConditions, applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
@@ -85,6 +86,35 @@ test("Hero falls only on crossing zero, healing removes only automatic unconscio
   const monster = { [forge + "name"]: "Зомби", [forge + "Z005"]: 0 };
   syncHeroConditions(monster, 1);
   assert.deepEqual(readConditions(monster), {});
+});
+
+test("Two full clicks remove one badge even if it moves, while a drag or a different badge cancels the pair", () => {
+  const removed: string[] = [];
+  const clicks = conditionClicks(b => removed.push(b.id));
+  const a = { token: "one", id: "prone", x: 5, y: 5, size: 20, originX: 0, originY: 0, angle: 0, radiusX: 10, radiusY: 10 } as const;
+  const b = { ...a, id: "grappled" } as const;
+  clicks.down(a);
+  clicks.up(a, 0);
+  clicks.down(b);
+  clicks.up(b, 100);
+  clicks.down(b);
+  clicks.reset();
+  clicks.up(b, 120);
+  assert.deepEqual(removed, []);
+  clicks.down(a);
+  clicks.up(a, 200);
+  clicks.down(a);
+  clicks.up({ ...a, x: 9 }, 320);
+  clicks.down(b);
+  clicks.up(b, 420);
+  clicks.down(b);
+  clicks.up(b, 520);
+  assert.deepEqual(removed, ["prone", "grappled"]);
+  clicks.down(a);
+  clicks.up(a, 600);
+  clicks.down(a);
+  clicks.up(a, 1100);
+  assert.deepEqual(removed, ["prone", "grappled"]);
 });
 
 test("A moving badge stays clickable at its drawn position after consecutive removals and a drag", () => {
