@@ -1,6 +1,6 @@
 import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
-import { badgeAt, badgeKey, conditionLayout, displayedBadges, sameSlot } from "./conditionLayout";
+import { badgeAt, badgeKey, conditionLayout, visibleBadges } from "./conditionLayout";
 import { createConditionHover } from "./conditionHover";
 import { removeCondition } from "./conditions";
 import { blockedTool } from "./pause";
@@ -115,7 +115,7 @@ async function trackMarkers() {
   OBR.scene.items.onChange(next => {
     items = next;
     badges = conditionLayout(items, dpi);
-    tooltip.refresh(badges);
+    tooltip.refresh(visibleBadges(badges));
     refresh();
   });
   OBR.scene.onReadyChange(async active => {
@@ -136,11 +136,9 @@ async function trackMarkers() {
   });
   refresh();
   const removing = new Set<string>();
+  let removals = Promise.resolve();
   function hitBadge(point: { x: number; y: number }) {
-    const badge = badgeAt(badges, point);
-    if (!badge) return;
-    const shown = displayedBadges.get(badgeKey(badge));
-    if (shown && sameSlot(shown, badge)) return badge;
+    return badgeAt(visibleBadges(badges), point);
   }
 
   function click(point: { x: number; y: number }, double: boolean) {
@@ -151,8 +149,11 @@ async function trackMarkers() {
     if (!double || removing.has(key)) return false;
     tooltip.clear();
     removing.add(key);
-    void OBR.scene.items.updateItems([badge.token], ([token]) => {
-      if (token) removeCondition(token.metadata, badge.id);
+    removals = removals.then(async () => {
+      if (!ready || !gm) return;
+      await OBR.scene.items.updateItems([badge.token], ([token]) => {
+        if (token) removeCondition(token.metadata, badge.id);
+      });
     }).catch(console.warn).finally(() => removing.delete(key));
     return false;
   }

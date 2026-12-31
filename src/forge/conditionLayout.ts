@@ -2,6 +2,8 @@ import type { Image, Item, Vector2 } from "@owlbear-rodeo/sdk";
 import { Condition, conditionIds, conditionKey, readConditions } from "./conditions";
 
 export interface Badge extends Vector2 {
+  originX: number;
+  originY: number;
   id: Condition;
   token: string;
   size: number;
@@ -17,8 +19,18 @@ export function badgeKey(badge: Badge) {
   return badge.token + "/" + badge.id;
 }
 
-export function sameSlot(a: Badge, b: Badge) {
-  return a.angle === b.angle && a.size === b.size && a.radiusX === b.radiusX && a.radiusY === b.radiusY;
+export function visibleBadges(layout: Badge[]) {
+  const result: Badge[] = [];
+  for (const badge of layout) {
+    const shown = displayedBadges.get(badgeKey(badge));
+    if (!shown) continue;
+    result.push({
+      ...shown,
+      x: shown.x + badge.originX - shown.originX,
+      y: shown.y + badge.originY - shown.originY,
+    });
+  }
+  return result;
 }
 
 export function conditionLayout(items: Item[], dpi: number) {
@@ -49,6 +61,7 @@ export function conditionLayout(items: Item[], dpi: number) {
       const radiusX = width / 2 + size * .32;
       const radiusY = height / 2 + size * .32;
       badges.push({
+        originX: token.position.x, originY: token.position.y,
         id, token: token.id, size, angle, radiusX, radiusY,
         x: x + radiusX * Math.cos(angle),
         y: y + radiusY * Math.sin(angle),

@@ -1,5 +1,6 @@
 import type { Image } from "@owlbear-rodeo/sdk";
-import { badgeAt, conditionLayout } from "../src/forge/conditionLayout";
+import { badgeAt, conditionLayout, displayedBadges, visibleBadges, badgeKey } from "../src/forge/conditionLayout";
+import { badgePose } from "../src/forge/conditionMotion";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyCombatConditions, applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
@@ -84,6 +85,37 @@ test("Hero falls only on crossing zero, healing removes only automatic unconscio
   const monster = { [forge + "name"]: "Зомби", [forge + "Z005"]: 0 };
   syncHeroConditions(monster, 1);
   assert.deepEqual(readConditions(monster), {});
+});
+
+test("A moving badge stays clickable at its drawn position after consecutive removals and a drag", () => {
+  const token = {
+    id: "moving", layer: "CHARACTER", type: "IMAGE", visible: true,
+    metadata: {}, scale: { x: 1, y: 1 }, rotation: 0,
+    position: { x: 200, y: 300 }, grid: { dpi: 100, offset: { x: 50, y: 50 } },
+    image: { width: 100, height: 100 },
+  } as Image;
+  for (const id of ["prone", "grappled", "restrained"] as const) toggleCondition(token.metadata, id);
+  const initial = conditionLayout([token], 100);
+  for (const badge of initial) displayedBadges.set(badgeKey(badge), badge);
+  try {
+    removeCondition(token.metadata, "prone");
+    const remaining = conditionLayout([token], 100);
+    for (const badge of remaining) {
+      const start = displayedBadges.get(badgeKey(badge))!;
+      const mid = badgePose({ badge: start, opacity: 1 }, badge, 90);
+      displayedBadges.set(badgeKey(badge), mid.badge);
+    }
+    token.position.x += 50;
+    const visible = visibleBadges(conditionLayout([token], 100));
+    assert.equal(visible.length, 2);
+    const position = displayedBadges.get("moving/grappled")!;
+    const hit = badgeAt(visible, { x: position.x + 50, y: position.y });
+    assert.equal(hit?.id, "grappled");
+    removeCondition(token.metadata, hit!.id);
+    assert.deepEqual(visibleBadges(conditionLayout([token], 100)).map(b => b.id), ["restrained"]);
+  } finally {
+    displayedBadges.clear();
+  }
 });
 
 test("Map badges follow artwork, respect visibility and remove only the clicked condition", () => {

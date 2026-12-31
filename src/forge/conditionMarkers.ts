@@ -2,7 +2,8 @@ import OBR, { type Path, buildPath, Command, Item, PathCommand } from "@owlbear-
 import { getPluginId } from "../plugin/getPluginId";
 import { readConditions, syncHeroConditions, undoKey } from "./conditions";
 import { forge, stat } from "./trialRules";
-import { Badge, badgeKey, conditionLayout, displayedBadges, sameSlot } from "./conditionLayout";
+import { Badge, badgeKey, conditionLayout, displayedBadges } from "./conditionLayout";
+import { badgePose, samePosition, type Pose } from "./conditionMotion";
 import { conditionArt } from "./conditionIcons";
 
 const marker = getPluginId("condition-icon");
@@ -63,96 +64,158 @@ export async function registerConditions() {
     if (!ready) return;
     let previous = new Map<string, { hp: number; undo: unknown }>();
     let initialized = false;
-    const current = new Map<string, { badge: Badge; paths: Path[] }>();
+    type Marker = {
+      paths: Path[];
+      pose: Pose;
+      start: Pose;
+      target?: Badge;
+      started: number;
+    };
+    const current = new Map<string, Marker>();
     let latest: Item[] = [];
     let dpi = 0;
-    let pending = false;
     let first = true;
+    let busy = false;
+    let dirty = false;
+    let frame = 0;
     const local = OBR.scene.local;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let queue = Promise.resolve();
-    let drawing = Promise.all([
+
+    function schedule() {
+      if (busy || frame || !dpi || scene !== generation) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        void draw().catch(console.error);
+      });
+    }
+
+    async function draw() {
+      if (scene !== generation) return;
+      busy = true;
+      let moving = false;
+      try {
+        const now = performance.now();
+        const instant = first || reduced.matches;
+        const add: Path[] = [];
+        const remove: string[] = [];
+        if (dirty) {
+          dirty = false;
+          const wanted = new Map(conditionLayout(latest, dpi).map(b => [badgeKey(b), b]));
+          const visible = new Set(latest.filter(t => t.visible !== false).map(t => t.id));
+          for (const [key, item] of current) {
+            const target = wanted.get(key);
+            const replaced = !target && item.pose.badge.id.startsWith("exhaustion") &&
+              [...wanted.values()].some(b => b.token === item.pose.badge.token && b.id.startsWith("exhaustion"));
+            if (!target && (!visible.has(item.pose.badge.token) || replaced)) {
+              remove.push(...item.paths.map(p => p.id));
+              current.delete(key);
+              displayedBadges.delete(key);
+              continue;
+            }
+            if (target && item.target && samePosition(target, item.target)) {
+              item.target = target;
+              continue;
+            }
+            if (!target && !item.target) continue;
+            item.start = item.pose;
+            item.target = target;
+            item.started = now;
+            if (!target) displayedBadges.delete(key);
+          }
+          for (const [key, badge] of wanted) {
+            if (current.has(key)) continue;
+            const paths = buildBadge(badge, key);
+            const pose = { badge, opacity: instant ? 1 : badge.id.startsWith("exhaustion") ? 0.35 : 0 };
+            if (!instant) {
+              for (const path of paths) {
+                path.style.fillOpacity = pose.opacity;
+                if (path.style.strokeOpacity) path.style.strokeOpacity = pose.opacity;
+                const scale = badge.size / 32 * (.8 + .2 * pose.opacity);
+                path.scale = { x: scale, y: scale };
+              }
+            }
+            current.set(key, { paths, pose, start: pose, target: badge, started: now });
+            add.push(...paths);
+          }
+          first = false;
+        }
+        if (remove.length) await local.deleteItems(remove);
+        if (scene !== generation) return;
+        if (add.length) await local.addItems(add);
+        if (scene !== generation) return;
+        if (add.length) {
+          for (const [key, item] of current) {
+            if (item.target && item.pose.opacity) displayedBadges.set(key, item.pose.badge);
+          }
+        }
+
+        const changes: { key: string; item: Marker; pose: Pose; paths: Path[] }[] = [];
+        const expired: string[] = [];
+        for (const [key, item] of current) {
+          const { start, target, started } = item;
+          const elapsed = instant ? 150 : performance.now() - started;
+          const pose = badgePose(start, target, elapsed);
+          if (!target && !pose.opacity) {
+            expired.push(...item.paths.map(p => p.id));
+            current.delete(key);
+            continue;
+          }
+          if (elapsed < 150) moving = true;
+          const shift = !samePosition(item.pose.badge, pose.badge);
+          if (!shift && pose.opacity === item.pose.opacity) {
+            if (target && pose.opacity) displayedBadges.set(key, pose.badge);
+            continue;
+          }
+          const scale = pose.badge.size / 32 * (.8 + .2 * pose.opacity);
+          const paths = item.paths.map((path, index) => ({
+            ...path,
+            position: shift ? { x: pose.badge.x, y: pose.badge.y } : path.position,
+            scale: { x: scale, y: scale },
+            style: { ...path.style, fillOpacity: pose.opacity, strokeOpacity: index === 0 ? pose.opacity : 0 },
+          }));
+          changes.push({ key, item, pose, paths });
+        }
+        if (changes.length) {
+          const before = changes.flatMap(c => c.item.paths);
+          const after = changes.flatMap(c => c.paths);
+          await local.updateItems(before, drafts => {
+            drafts.forEach((path, index) => {
+              const next = after[index];
+              if (next.position !== before[index].position) path.position = next.position;
+              if (next.scale.x !== path.scale.x) path.scale = next.scale;
+              if (next.style.fillOpacity !== path.style.fillOpacity) path.style = next.style;
+            });
+          });
+          if (scene !== generation) return;
+          for (const { key, item, pose, paths } of changes) {
+            item.pose = pose;
+            item.paths = paths;
+            if (item.target && pose.opacity) displayedBadges.set(key, pose.badge);
+          }
+        }
+        if (expired.length) await local.deleteItems(expired);
+      } finally {
+        busy = false;
+        if (dirty || moving) schedule();
+      }
+    }
+
+    void Promise.all([
       OBR.scene.grid.getDpi(), local.getItems(item => item.metadata[marker] !== undefined),
     ]).then(async ([value, stale]) => {
       if (scene !== generation) return;
       if (stale.length) await local.deleteItems(stale.map(item => item.id));
       dpi = value;
+      schedule();
     }).catch(console.error);
-
-    async function redraw() {
-      pending = false;
-      if (scene !== generation || !dpi) return;
-      const wanted = new Map(conditionLayout(latest, dpi).map(b => [badgeKey(b), b]));
-      const remove: string[] = [];
-      const add: Path[] = [];
-      const reveal: Path[] = [];
-      const next = new Map<string, { badge: Badge; paths: Path[] }>();
-      for (const [key, item] of current) {
-        const badge = wanted.get(key);
-        if (badge && sameSlot(badge, item.badge)) {
-          next.set(key, item);
-        } else {
-          remove.push(...item.paths.map(p => p.id));
-        }
-      }
-      for (const [key, badge] of wanted) {
-        if (next.has(key)) continue;
-        const paths = buildBadge(badge, key);
-        // Keep attached paths stationary. Only a genuinely new condition gets an entrance.
-        if (!first && !current.has(key) && !reduced.matches) {
-          for (const path of paths) {
-            path.style.fillOpacity = 0.65;
-            if (path.style.strokeOpacity) path.style.strokeOpacity = 0.65;
-            reveal.push(path);
-          }
-        }
-        next.set(key, { badge, paths });
-        add.push(...paths);
-      }
-      first = false;
-      if (remove.length) {
-        await local.deleteItems(remove);
-        if (scene !== generation) return;
-        for (const key of current.keys()) {
-          if (next.get(key) === current.get(key)) continue;
-          current.delete(key);
-          displayedBadges.delete(key);
-        }
-        if (pending) return;
-      }
-      if (add.length) await local.addItems(add);
-      if (scene !== generation) return;
-      for (const [key, item] of next) {
-        current.set(key, item);
-        displayedBadges.set(key, item.badge);
-      }
-
-      if (reveal.length) {
-        window.setTimeout(() => {
-          if (scene !== generation) return;
-          const active = reveal.filter(path => {
-            const key = String(path.metadata[marker]).replace(/\/[^/]+$/, "");
-            return current.get(key)?.paths.includes(path);
-          });
-          if (!active.length) return;
-          void local.updateItems(active, paths => {
-            for (const path of paths) {
-              path.style.fillOpacity = 1;
-              if (path.style.strokeOpacity) path.style.strokeOpacity = 1;
-            }
-          }).catch(console.warn);
-        }, 55);
-      }
-    }
 
     function update(items: Item[]) {
       if (scene !== generation) return;
       initialized = true;
       latest = items;
-      if (!pending) {
-        pending = true;
-        drawing = drawing.then(redraw).catch(console.error);
-      }
+      dirty = true;
+      schedule();
       const next = new Map<string, { hp: number; undo: unknown }>();
       const changes = new Map<string, { before?: number; hp: number; undo: boolean }>();
       for (const token of items) {
