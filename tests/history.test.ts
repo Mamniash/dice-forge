@@ -107,6 +107,22 @@ test("An attack and its damage stay separate when a GM confirms or cancels", () 
   }
 });
 
+test("A condition-only attack is shared and confirmed without touching HP", () => {
+  const metadata = { [forge + "Z005"]: 20, [forge + "Z042"]: 3 };
+  const attack: HistoryEntry = {
+    ...entry("rug", 1), actionTarget: "Ашёт",
+    action: { kind: "attack", status: "Попадание", effect: "Захват+Ослеплён" },
+    trial: { hp: 20, temp: 3, targetId: "unit", effect: "Захват+Ослеплён" },
+  };
+  assert.ok(isPublicAction(publicAction(attack)));
+  applyTrial(metadata, { ...attack, action: { ...attack.action!, decision: "cancelled" } });
+  assert.deepEqual(readConditions(metadata), {});
+  assert.equal(applyTrial(metadata, attack), 0);
+  assert.deepEqual(readConditions(metadata), { grappled: ["rug"], restrained: ["rug"], blinded: ["rug"] });
+  assert.equal(metadata[forge + "Z005"], 20);
+  assert.equal(metadata[forge + "Z042"], 3);
+});
+
 test("A save-only confirmation changes the condition but never spends the d20 total as HP", () => {
   const metadata = { [forge + "Z005"]: 20, [forge + "Z042"]: 3 };
   const save: HistoryEntry = {

@@ -1,4 +1,4 @@
-import { effects, type Effect } from "./effects";
+import { parseEffect, type Effect } from "./effects";
 import type { CombatEvent, CombatRow, CombatTarget, CombatDecision } from "./combatHistory";
 import type { RollTarget } from "./bridge";
 import { getPluginId } from "../plugin/getPluginId";
@@ -123,7 +123,7 @@ export function isPublicAction(value: unknown): value is HistoryEntry {
   if (value.action.dc !== undefined && (kind !== "concentration" || !Number.isInteger(value.action.dc) ||
       value.action.dc < 10 || value.action.dc > 30)) return false;
   if (ability !== undefined && (typeof ability !== "string" || !["СИЛ", "ЛОВ", "ТЕЛ", "ИНТ", "МДР", "ХАР"].includes(ability))) return false;
-  if (effect !== undefined && (typeof effect !== "string" || !Object.hasOwn(effects, effect))) return false;
+  if (effect !== undefined && (typeof effect !== "string" || !parseEffect(effect))) return false;
   if (repeat !== undefined && typeof repeat !== "boolean") return false;
   if (removeEffect !== undefined && typeof removeEffect !== "boolean") return false;
   if (checkId !== undefined && (typeof checkId !== "string" || !checkId || checkId === value.id)) return false;

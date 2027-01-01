@@ -99,7 +99,7 @@ export function formulaRule(notation: string): Rule | undefined {
     return {
       name: "Атака",
       effect,
-      damage: parseDamage(normalized.replace(/:19$/, "")),
+      damage: normalized === "0" && effect ? [] : parseDamage(normalized.replace(/:19$/, "")),
       criticalAt: improved ? 19 : 20,
     };
   }
@@ -158,12 +158,16 @@ export function isCritical(rule: Rule, natural: number) {
   return !rule.save && natural >= (rule.criticalAt ?? 20);
 }
 
+export function attackHit(rule: Rule, natural: number, total: number, armor: number) {
+  return natural !== 1 && (isCritical(rule, natural) || total >= armor);
+}
+
 export function outcome(action: Action | Rule, natural: number, total: number, defenseValue: number) {
   const rule = typeof action === "string" ? legacyRule(action) : action;
   const critical = isCritical(rule, natural);
   const success = rule.save && total >= rule.save.dc;
   if (!rule.damage.length || (success && !rule.save?.half)) return;
-  if (!rule.save && (natural === 1 || (!critical && total < defenseValue))) return;
+  if (!rule.save && !attackHit(rule, natural, total, defenseValue)) return;
   const rolled = rule.damage.map(({ dice, sides, bonus }) =>
     dice + "d" + sides + (bonus > 0 ? "+" + bonus : bonus || "")
   ).join("+");

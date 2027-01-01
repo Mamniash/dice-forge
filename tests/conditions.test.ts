@@ -5,7 +5,7 @@ import { conditionClicks } from "../src/forge/conditionClicks";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { applyCombatConditions, applyEffect, exhaustionPenalty, conditionKey, conditionIds, readConditions, removeCondition, resolveSaveEffect, syncHeroConditions, toggleCondition } from "../src/forge/conditions";
-import { actionRule, forge, health, outcome, saveEffectSource } from "../src/forge/trialRules";
+import { actionRule, attackHit, forge, health, outcome, saveEffectSource } from "../src/forge/trialRules";
 import { concentrationCheck, concentrationDC } from "../src/forge/concentrationRules";
 import { evaluateNotation, parseNotation } from "../src/forge/notation";
 
@@ -30,6 +30,19 @@ test("Manual conditions toggle independently, retaining Forge data", () => {
   assert.deepEqual(Object.keys(readConditions(metadata)), independent);
   for (const id of independent) toggleCondition(metadata, id);
   assert.deepEqual(metadata, { [forge + "Z005"]: 12 });
+});
+
+test("A rug attack checks armor and critical faces without rolling damage", () => {
+  const formula = "1d20{Обычная:0:Захват+Ослеплён}+5";
+  const rule = actionRule("Ковёр удушения", formula)!;
+  assert.equal(parseNotation(formula).physical.length, 1);
+  assert.deepEqual(rule.damage, []);
+  assert.equal(attackHit(rule, 1, 6, 5), false);
+  assert.equal(attackHit(rule, 9, 14, 15), false);
+  assert.equal(attackHit(rule, 10, 15, 15), true);
+  assert.equal(attackHit(rule, 20, 25, 30), true);
+  assert.equal(outcome(rule, 20, 25, 30), undefined);
+  assert.throws(() => actionRule("GM", "1d20{Обычная:0}+5"));
 });
 
 test("Swallow attacks combine blindness and restraint only on a hit", () => {

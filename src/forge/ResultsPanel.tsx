@@ -322,7 +322,8 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
   const save = action?.kind === "save" || action?.kind === "concentration";
   const effect = action?.effect && effectConditions(action.effect);
   const appliedLabel = action?.kind === "damage" ? "Применён" : "Урон применён";
-  const outcome = save ? status : decision === "applied" ? appliedLabel : decision === "cancelled" ? "Урон отменён" : status;
+  const conditionOnly = action?.kind === "attack" && !damage;
+  const outcome = save || conditionOnly ? status : decision === "applied" ? appliedLabel : decision === "cancelled" ? "Урон отменён" : status;
   const statusColor = outcome === "Промах" || outcome === "Провал" || outcome === "Прервана" ? "error.main"
     : outcome === "Урон" || decision === "cancelled" ? "text.primary" : "success.main";
   async function resolve(apply: boolean) {
@@ -367,7 +368,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
             sx={{ width: 23, height: 23, flexShrink: 0,
               opacity: action?.removeEffect && decision === "applied" ? 0.45 : 1 }} />)}
           {pending && <Stack direction="row" gap={0.75} sx={{ ml: 0.25, flexShrink: 0 }}>
-            <IconButton aria-label={save ? (action?.removeEffect ? "Снять состояние" : "Наложить состояние") : effect ? "Применить урон и состояние" : "Применить урон"} size="small" disabled={applying} onClick={() => resolve(true)}
+            <IconButton aria-label={save || conditionOnly ? (action?.removeEffect ? "Снять состояние" : "Наложить состояние") : effect ? "Применить урон и состояние" : "Применить урон"} size="small" disabled={applying} onClick={() => resolve(true)}
               sx={{ width: 30, height: 26, p: 0, borderRadius: "6px", color: "#fff", bgcolor: "success.dark",
                 "&:hover": { bgcolor: "success.main", filter: "brightness(1.15)" } }}>
               <CheckRoundedIcon sx={{ fontSize: 23 }} />

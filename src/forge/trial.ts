@@ -8,7 +8,7 @@ import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
 import { parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
-import { defense, forge, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
+import { attackHit, defense, forge, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
 
 export type RollStage = "check" | { checkId: string };
 export type Perform = (plan: RollPlan, request: RollRequest, stage?: RollStage) => Promise<RollResult>;
@@ -59,9 +59,10 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   const formula = outcome(action, natural, result.totalValue, value);
   const label = actor + " · " + action.name;
   const success = action.save && result.totalValue >= action.save.dc;
-  const status = save ? (success ? "Успех" : "Провал") : !formula ? "Промах" : isCritical(action, natural) ? "Крит" : "Попадание";
-  const effect = action.save && action.effect && (action.repeat ? success : !success) ? action.effect : undefined;
-  const effectSource = effect ? saveEffectSource(actor, action) : undefined;
+  const hit = !save && attackHit(action, natural, result.totalValue, value);
+  const status = save ? (success ? "Успех" : "Провал") : !hit ? "Промах" : isCritical(action, natural) ? "Крит" : "Попадание";
+  const effect = (save ? (action.repeat ? success : !success) : hit) ? action.effect : undefined;
+  const effectSource = save && effect ? saveEffectSource(actor, action) : undefined;
   const entry: HistoryEntry = {
     ...entryFromResult(result, actor, request.rollTarget),
     actionTarget: name,
