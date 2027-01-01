@@ -1,6 +1,6 @@
 import OBR, { buildPath, Command, isImage, Item, PathCommand, Player } from "@owlbear-rodeo/sdk";
 import { getPluginId } from "../plugin/getPluginId";
-import { badgeAt, badgeKey, conditionLayout, visibleBadges } from "./conditionLayout";
+import { badgeAt, conditionLayout, visibleBadges } from "./conditionLayout";
 import { createConditionHover } from "./conditionHover";
 import { conditionClicks } from "./conditionClicks";
 import { removeCondition } from "./conditions";
@@ -136,32 +136,26 @@ async function trackMarkers() {
     refresh();
   });
   refresh();
-  const removing = new Set<string>();
-  const removals = new Map<string, Promise<void>>();
+  const lockedUntil = new Map<string, number>();
   function hitBadge(point: { x: number; y: number }) {
     return badgeAt(visibleBadges(badges), point);
   }
 
   function removeBadge(badge: NonNullable<ReturnType<typeof hitBadge>>) {
     if (!gm || !ready) return;
-    const key = badgeKey(badge);
-    if (removing.has(key)) return;
+    if ((lockedUntil.get(badge.token) ?? 0) > performance.now()) return;
     tooltip.clear();
-    removing.add(key);
-    const previous = removals.get(badge.token) ?? Promise.resolve();
-    const write = previous.then(async () => {
-      if (!ready || !gm) return;
-      await OBR.scene.items.updateItems([badge.token], ([token]) => {
-        if (token) removeCondition(token.metadata, badge.id);
-      });
-    }).catch(console.warn).finally(() => {
-      removing.delete(key);
-      if (removals.get(badge.token) === write) removals.delete(badge.token);
-    });
-    removals.set(badge.token, write);
+    lockedUntil.set(badge.token, performance.now() + 220);
+    void OBR.scene.items.updateItems([badge.token], ([token]) => {
+      if (token) removeCondition(token.metadata, badge.id);
+    }).catch(console.warn);
   }
   const clicks = conditionClicks(removeBadge);
   const interactiveBadge = (point: { x: number; y: number }) => gm && ready ? hitBadge(point) : undefined;
+  function removableBadge(point: { x: number; y: number }) {
+    const badge = interactiveBadge(point);
+    if (badge && (lockedUntil.get(badge.token) ?? 0) <= performance.now()) return badge;
+  }
   function toggle(target?: Item) {
     const id = target?.layer === "CHARACTER" ? target.id : "";
     const next = id === metadata[tool] ? "" : id;
@@ -180,7 +174,7 @@ async function trackMarkers() {
     }).finally(() => { writing--; });
   }
   return {
-    toggle, clicks, interactiveBadge,
+    toggle, clicks, interactiveBadge, removableBadge,
     hoverBadge: (point: { x: number; y: number }) => tooltip.update(ready ? hitBadge(point) : undefined),
     clearBadge: tooltip.clear,
   };
@@ -197,7 +191,7 @@ export async function registerTargetTool() {
       });
     });
   }
-  const { toggle, clicks, interactiveBadge, hoverBadge, clearBadge } = await trackMarkers();
+  const { toggle, clicks, interactiveBadge, removableBadge, hoverBadge, clearBadge } = await trackMarkers();
   const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
   let hover: Item | undefined;
   let hasPointer = false;
@@ -232,14 +226,14 @@ export async function registerTargetTool() {
       firstPressUntil = 0;
     },
     onToolDown: (_, event) => {
-      clicks.down(interactiveBadge(event.pointerPosition));
+      clicks.down(removableBadge(event.pointerPosition));
       clearBadge();
       firstPressUntil = 0;
       hover = event.target;
       hasPointer = true;
     },
     onToolUp: (_, event) => {
-      clicks.up(interactiveBadge(event.pointerPosition), performance.now());
+      clicks.up(removableBadge(event.pointerPosition), performance.now());
       hover = event.target;
     },
     onToolDragStart: clicks.reset,

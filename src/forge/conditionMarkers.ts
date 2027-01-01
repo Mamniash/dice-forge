@@ -75,7 +75,7 @@ export async function registerConditions() {
     let latest: Item[] = [];
     let dpi = 0;
     let first = true;
-    let busy = false;
+    let updating = false;
     let dirty = false;
     let frame = 0;
     const local = OBR.scene.local;
@@ -83,16 +83,15 @@ export async function registerConditions() {
     let queue = Promise.resolve();
 
     function schedule() {
-      if (busy || frame || !dpi || scene !== generation) return;
-      frame = requestAnimationFrame(() => {
+      if (frame || !dpi || scene !== generation) return;
+      frame = window.setTimeout(() => {
         frame = 0;
-        void draw().catch(console.error);
-      });
+        draw();
+      }, 20);
     }
 
-    async function draw() {
+    function draw() {
       if (scene !== generation) return;
-      busy = true;
       let moving = false;
       try {
         const now = performance.now();
@@ -140,10 +139,8 @@ export async function registerConditions() {
           }
           first = false;
         }
-        if (remove.length) await local.deleteItems(remove);
-        if (scene !== generation) return;
-        if (add.length) await local.addItems(add);
-        if (scene !== generation) return;
+        if (remove.length) void local.deleteItems(remove).catch(console.error);
+        if (add.length) void local.addItems(add).catch(console.error);
         if (add.length) {
           for (const [key, item] of current) {
             if (item.target && item.pose.opacity) displayedBadges.set(key, item.pose.badge);
@@ -161,7 +158,10 @@ export async function registerConditions() {
             current.delete(key);
             continue;
           }
-          if (elapsed < 150) moving = true;
+          if (elapsed < 150) {
+            moving = true;
+            if (updating) continue;
+          }
           const shift = !samePosition(item.pose.badge, pose.badge);
           if (!shift && pose.opacity === item.pose.opacity) {
             if (target && pose.opacity) displayedBadges.set(key, pose.badge);
@@ -179,24 +179,26 @@ export async function registerConditions() {
         if (changes.length) {
           const before = changes.flatMap(c => c.item.paths);
           const after = changes.flatMap(c => c.paths);
-          await local.updateItems(before, drafts => {
+          const settling = updating;
+          if (!settling) updating = true;
+          void local.updateItems(before, drafts => {
             drafts.forEach((path, index) => {
               const next = after[index];
               if (next.position !== before[index].position) path.position = next.position;
               if (next.scale.x !== path.scale.x) path.scale = next.scale;
               if (next.style.fillOpacity !== path.style.fillOpacity) path.style = next.style;
             });
+          }, !settling && moving).catch(console.error).finally(() => {
+            if (!settling) updating = false;
           });
-          if (scene !== generation) return;
           for (const { key, item, pose, paths } of changes) {
             item.pose = pose;
             item.paths = paths;
             if (item.target && pose.opacity) displayedBadges.set(key, pose.badge);
           }
         }
-        if (expired.length) await local.deleteItems(expired);
+        if (expired.length) void local.deleteItems(expired).catch(console.error);
       } finally {
-        busy = false;
         if (dirty || moving) schedule();
       }
     }
