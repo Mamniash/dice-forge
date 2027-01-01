@@ -91,9 +91,7 @@ export function formulaRule(notation: string): Rule | undefined {
   if (repeat && (!save || !effect || save[3] !== "0")) {
     throw Error("Повторный спас требует состояния и нулевого урона");
   }
-  const attackEffect = effect?.split("+").every(label => ["Захват", "Схвачен"].includes(label));
   if (!save) {
-    if (effect && !attackEffect) throw Error("Для этого состояния нужен спасбросок");
     const damage = tag.replace(/^(?:Помеха|Обычная|Преимущество):/i, "");
     // Forge can send a Cyrillic look-alike for the dice separator.
     const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
@@ -105,7 +103,9 @@ export function formulaRule(notation: string): Rule | undefined {
       criticalAt: improved ? 19 : 20,
     };
   }
-  if (attackEffect) throw Error("Для захвата нужна атака");
+  if (effect?.split("+").some(label => label === "Захват" || label === "Схвачен")) {
+    throw Error("Для захвата нужна атака");
+  }
   const ability = abilities.find(value => value === save[1].toUpperCase());
   const dc = Number(save[2]);
   if (!ability || dc < 1 || dc > 100 || match[3]) throw Error("Проверь спасбросок. Пример 1d20{ТЕЛ-17:2d12}");

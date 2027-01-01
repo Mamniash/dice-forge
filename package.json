@@ -1,7 +1,7 @@
 {
   "name": "dice-forge",
   "private": true,
-  "version": "2.32.7",
+  "version": "2.33.0",
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {

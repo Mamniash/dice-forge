@@ -32,6 +32,20 @@ test("Manual conditions toggle independently, retaining Forge data", () => {
   assert.deepEqual(metadata, { [forge + "Z005"]: 12 });
 });
 
+test("Swallow attacks combine blindness and restraint only on a hit", () => {
+  for (const prefix of ["1d20{Обычная", "2d20kh1{Преимущество", "2d20kl1{Помеха"]) {
+    const formula = prefix + ":3d10+6:Ослеплён+Опутан}+10";
+    const rule = actionRule("Лягемот", formula)!;
+    assert.equal(parseNotation(formula).physical.length, prefix.startsWith("1") ? 1 : 2);
+    assert.equal(outcome(rule, 4, 14, 15), undefined);
+    assert.equal(outcome(rule, 5, 15, 15), "3d10+6");
+    assert.equal(outcome(rule, 20, 30, 15), "3d10+6+30");
+    const metadata = {};
+    applyEffect(metadata, rule.effect!, "swallow");
+    assert.deepEqual(readConditions(metadata), { blinded: ["swallow"], restrained: ["swallow"] });
+  }
+});
+
 test("Crocodile attack labels retain damage and apply the pair only when confirmed", () => {
   for (const prefix of ["1d20{Обычная", "2d20kh1{Преимущество", "2d20kl1{Помеха"]) {
     const formula = prefix + ":3d10+5:Захват}+8";
@@ -59,7 +73,7 @@ test("Save-only formulas keep their DC and do not roll damage", () => {
     assert.equal(outcome(rule, 1, 1, 1), undefined);
     assert.equal(parseNotation(notation).physical.length, 1);
   }
-  assert.throws(() => actionRule("GM", "1d20{1d8:Сбит}+8"));
+  assert.throws(() => actionRule("GM", "1d20{СИЛ-16:0:Захват+Сбит}"));
   assert.throws(() => actionRule("GM", "1d20{СИЛ-16:0:Захват}"));
 });
 
