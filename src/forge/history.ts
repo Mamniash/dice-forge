@@ -26,6 +26,7 @@ export interface HistoryEntry {
   target: RollTarget;
   timestamp: number;
   groups?: HistoryGroup[];
+  modifiers?: number[];
   color?: string;
   replay?: ReplayData;
   trial?: {
@@ -58,6 +59,7 @@ export interface HistoryEntry {
 
 export function entryFromResult(result: RollResult, name: string, target: RollTarget, timestamp = Date.now()): HistoryEntry {
   return { id: result.rollId, name, notation: result.diceNotation, total: result.totalValue, summary: result.rollSummary, target, timestamp,
+    modifiers: result.modifiers,
     groups: result.groups.map(group => ({ type: group.diceType, label: group.description, negative: group.isNegative,
       values: group.dice.map(die => [die.value, die.kept]), total: group.total })) };
 }
@@ -106,11 +108,11 @@ export function recordHistory(key: string, entry: HistoryEntry) {
 }
 
 export function publicAction(entry: HistoryEntry): HistoryEntry {
-  const { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action } = entry;
+  const { id, name, notation, total, summary, timestamp, groups, modifiers, color, replay, actionTarget, action } = entry;
   const visible = action && { ...action };
   // Older cards can still be confirmed after an upgrade.
   if (visible && visible.kind !== "concentration") delete visible.dc;
-  return { id, name, notation, total, summary, timestamp, groups, color, replay, actionTarget, action: visible, target: "everyone" };
+  return { id, name, notation, total, summary, timestamp, groups, modifiers, color, replay, actionTarget, action: visible, target: "everyone" };
 }
 
 export function isPublicAction(value: unknown): value is HistoryEntry {
@@ -136,6 +138,7 @@ export function isHistoryEntry(entry: unknown): entry is HistoryEntry {
   return value.combat === undefined && typeof value.id === "string" && typeof value.name === "string" &&
     typeof value.notation === "string" && typeof value.summary === "string" &&
     Number.isFinite(value.total) && Number.isFinite(value.timestamp) &&
+    (value.modifiers === undefined || (Array.isArray(value.modifiers) && value.modifiers.every(Number.isFinite))) &&
     ["everyone", "self", "dm", "gm_only"].includes(value.target) &&
     (value.groups === undefined || (Array.isArray(value.groups) && value.groups.every(group =>
       !!group && typeof group.type === "string" && Number.isFinite(group.total) && Array.isArray(group.values) &&

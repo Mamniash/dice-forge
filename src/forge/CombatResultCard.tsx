@@ -31,8 +31,9 @@ function SaveDice({ row }: { row: CombatRow }) {
       <span className="df-history-die" data-die="d4">{Math.abs(value)}</span>
     </Stack>)}
     <Typography fontSize={12} fontWeight={600} color="text.secondary"
-      sx={{ width: "2ch", textAlign: "left", whiteSpace: "nowrap" }}>
-      {row.modifier ? (row.modifier > 0 ? `+${row.modifier}` : `−${Math.abs(row.modifier)}`) : null}
+      sx={{ minWidth: "2ch", textAlign: "left", whiteSpace: "nowrap" }}>
+      {[row.modifier + (row.exhaustion ?? 0), -(row.exhaustion ?? 0)].filter(Boolean)
+        .map(n => n > 0 ? `+${n}` : `−${Math.abs(n)}`).join(" ")}
     </Typography>
   </div>;
 }

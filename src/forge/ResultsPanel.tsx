@@ -253,7 +253,7 @@ export function ResultsPanel() {
   </Box>;
 }
 
-function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total: number; notation?: string }) {
+function RollDice({ groups, total, notation, modifiers }: { groups?: HistoryGroup[]; total: number; notation?: string; modifiers?: number[] }) {
   if (!groups?.length) return null;
   const extra = total - groups.reduce((sum, group) => sum + (group.negative ? -group.total : group.total), 0);
   return <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.45} sx={{ minWidth: 0 }}>
@@ -268,9 +268,10 @@ function RollDice({ groups, total, notation }: { groups?: HistoryGroup[]; total:
           color: kept && group.type === "d20" && value === 20 ? "success.main" :
             kept && group.type === "d20" && value === 1 ? "error.main" : "text.primary" }}>{value}</Box>)}
     </Box>)}
-    {extra !== 0 && !/[*/]/.test(notation ?? "") && <Typography component="span" fontSize={14} fontWeight={700}>
-      {extra > 0 ? "+ " : "− "}{Math.abs(extra)}
-    </Typography>}
+    {(modifiers ?? (extra && !/[*/]/.test(notation ?? "") ? [extra] : [])).map((value, i) =>
+      <Typography key={i} component="span" fontSize={14} fontWeight={700} noWrap>
+        {value > 0 ? "+ " : "− "}{Math.abs(value)}
+      </Typography>)}
   </Stack>;
 }
 
@@ -357,7 +358,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
             <Typography fontSize={13} fontWeight={700} color={statusColor} noWrap sx={{ flexShrink: 0 }}>
               {outcome}
             </Typography>}
-          <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} />
+          <RollDice groups={entry.groups} total={entry.total} notation={entry.notation} modifiers={entry.modifiers} />
           {damage && <Typography fontSize={13} fontWeight={700}>= {entry.total}</Typography>}
           {action?.kind === "concentration" && action.dc !== undefined &&
             <Typography fontSize={13} fontWeight={600} color="text.secondary">Сл {action.dc}</Typography>}

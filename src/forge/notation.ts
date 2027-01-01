@@ -84,6 +84,7 @@ export interface RollResult {
   diceNotation: string;
   totalValue: number;
   rollSummary: string;
+  modifiers?: number[];
   groups: DiceGroup[];
 }
 
@@ -304,8 +305,13 @@ function dieValue(die: LogicalDie, sides: number | "F", faces: Record<string, nu
 
 export function evaluateNotation(plan: RollPlan, rollId: string, faces: Record<string, number>, random = randomInteger): RollResult {
   const groups: DiceGroup[] = [];
+  const modifiers: number[] = [];
+  let additive = true;
   function evaluate(expression: Expression, sign = 1): number {
-    if (expression.kind === "number") return expression.value;
+    if (expression.kind === "number") {
+      if (expression.value) modifiers.push(sign * expression.value);
+      return expression.value;
+    }
     if (expression.kind === "negate") return -evaluate(expression.expression, -sign);
     if (expression.kind === "dice") {
       const { group } = expression;
@@ -344,6 +350,7 @@ export function evaluateNotation(plan: RollPlan, rollId: string, faces: Record<s
       groups.push({ diceType, dice, total, description: group.description, diceModel: group.diceModel, isNegative: sign < 0 });
       return total;
     }
+    if (expression.operator === "*" || expression.operator === "/") additive = false;
     const left = evaluate(expression.left, sign);
     const right = evaluate(expression.right, expression.operator === "-" ? -sign : sign);
     switch (expression.operator) {
@@ -359,6 +366,7 @@ export function evaluateNotation(plan: RollPlan, rollId: string, faces: Record<s
     const rolled = evaluate(row.expression);
     const penalty = plan.d20Penalty && groups.slice(start).some(group => group.diceType === "d20")
       ? plan.d20Penalty : 0;
+    if (penalty) modifiers.push(-penalty);
     const total = rolled - penalty;
     if (!Number.isFinite(total)) throw new Error("Некорректный результат вычисления");
     totalValue += total;
@@ -366,5 +374,6 @@ export function evaluateNotation(plan: RollPlan, rollId: string, faces: Record<s
     return `${row.label ? `${row.label}: ` : ""}${row.notation}${penalty ? " − " + penalty : ""}${values ? ` ${values}` : ""} = ${total}`;
   });
   if (!Number.isFinite(totalValue)) throw new Error("Некорректный результат вычисления");
-  return { rollId, diceNotation: plan.notation, totalValue, rollSummary: summaries.join(" | "), groups };
+  return { rollId, diceNotation: plan.notation, totalValue, rollSummary: summaries.join(" | "), groups,
+    ...(additive && modifiers.length ? { modifiers } : {}) };
 }

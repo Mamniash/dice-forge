@@ -93,6 +93,16 @@ test("Damage carries only the matching settled check with the same visibility", 
   assert.throws(() => decodeVisual({ ...paired, private: true }));
 });
 
+test("Opposite modifiers remain visible when they cancel", () => {
+  const metadata = {};
+  toggleCondition(metadata, "exhaustionIV");
+  const plan = withRollConditions(parseNotation("1d20+8"), metadata);
+  const result = evaluateNotation(plan, "roll", { "df-1-0": 13 });
+  assert.equal(result.totalValue, 13);
+  assert.deepEqual(result.modifiers, [8, -8]);
+  assert.deepEqual(roll("1d8+4-2", [5]).modifiers, [4, -2]);
+});
+
 test("Forge d20 penalties affect the check only, preserving natural faces and damage", () => {
   const actor = { [forge + "name"]: "Ашёт" };
   const target = { [forge + "name"]: "Гон" };
