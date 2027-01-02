@@ -15,6 +15,20 @@ test("Only marked formulas trigger the trial, with the correct kept d20", () => 
   assert.equal(trialAction("1d20+0+0"), "spray");
 });
 
+test("Fixed damage needs no extra dice and stays constant on a critical hit", () => {
+  for (const [die, label] of [["1d20", "Обычная"], ["2d20kh1", "Преимущество"], ["2d20kl1", "Помеха"]]) {
+    const rule = actionRule("Скорпион", die + "{" + label + ":1}+2")!;
+    assert.equal(outcome(rule, 1, 3, 2), undefined);
+    assert.equal(outcome(rule, 9, 11, 12), undefined);
+    assert.equal(outcome(rule, 10, 12, 12), "1");
+    const plan = parseNotation(outcome(rule, 20, 22, 30)!);
+    assert.equal(plan.physical.length, 0);
+    assert.equal(evaluateNotation(plan, "test", {}).totalValue, 1);
+  }
+  assert.throws(() => actionRule("Скорпион", "1d20{Обычная:0}+2"));
+  assert.throws(() => actionRule("Скорпион", "1d20{Обычная:1000}+2"));
+});
+
 test("AC, natural rolls and poison saves", () => {
   assert.equal(defense("hammer", { [forge + "Z007"]: "16" }), 16);
   assert.equal(outcome("hammer", 9, 16, 16), "1d8+4");

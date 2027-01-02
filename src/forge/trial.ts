@@ -6,7 +6,7 @@ import manifest from "../../public/manifest.json";
 import OBR from "@owlbear-rodeo/sdk";
 import { RollRequest } from "./bridge";
 import { ACTION_HISTORY, entryFromResult, HistoryEntry, historyKey, publicAction, readHistory, recordHistory } from "./history";
-import { parseNotation, RollPlan, RollResult } from "./notation";
+import { evaluateNotation, parseNotation, RollPlan, RollResult } from "./notation";
 import { selectedTarget } from "./targetTool";
 import { attackHit, defense, forge, outcome, isCritical, actionRule, actionNotation, stat, saveEffectSource } from "./trialRules";
 
@@ -77,8 +77,10 @@ export async function runTrial(plan: RollPlan, request: RollRequest, perform: Pe
   if (!formula) return result;
   try {
     await new Promise(resolve => setTimeout(resolve, CHECK_PAUSE));
-    const damage = await perform(parseNotation(formula), {
-      ...request, source: "com.mamniash.dice-forge/action-damage", rollId: crypto.randomUUID(), diceNotation: formula, playerName: label,
+    const damagePlan = parseNotation(formula);
+    const rollId = crypto.randomUUID();
+    const damage = action.fixedDamage !== undefined ? evaluateNotation(damagePlan, rollId, {}) : await perform(damagePlan, {
+      ...request, source: "com.mamniash.dice-forge/action-damage", rollId, diceNotation: formula, playerName: label,
     }, { checkId: result.rollId });
     const half = success && action.save?.half;
     const amount = Math.floor(damage.totalValue);

@@ -53,6 +53,7 @@ type Damage = { dice: number; sides: number; bonus: number };
 type Rule = {
   name: string;
   damage: Damage[];
+  fixedDamage?: number;
   save?: { ability: Ability; dc: number; half?: boolean };
   criticalAt?: number;
   reminder?: string;
@@ -96,10 +97,12 @@ export function formulaRule(notation: string): Rule | undefined {
     // Forge can send a Cyrillic look-alike for the dice separator.
     const normalized = damage.replace(/(\d)[дД](?=\d)/g, "$1d");
     const improved = /:19$/.test(normalized);
+    const fixed = /^[1-9]\d{0,2}$/.test(normalized) ? Number(normalized) : undefined;
     return {
       name: "Атака",
       effect,
-      damage: normalized === "0" && effect ? [] : parseDamage(normalized.replace(/:19$/, "")),
+      fixedDamage: fixed,
+      damage: fixed || (normalized === "0" && effect) ? [] : parseDamage(normalized.replace(/:19$/, "")),
       criticalAt: improved ? 19 : 20,
     };
   }
@@ -166,6 +169,9 @@ export function outcome(action: Action | Rule, natural: number, total: number, d
   const rule = typeof action === "string" ? legacyRule(action) : action;
   const critical = isCritical(rule, natural);
   const success = rule.save && total >= rule.save.dc;
+  if (rule.fixedDamage !== undefined) {
+    return attackHit(rule, natural, total, defenseValue) ? String(rule.fixedDamage) : undefined;
+  }
   if (!rule.damage.length || (success && !rule.save?.half)) return;
   if (!rule.save && !attackHit(rule, natural, total, defenseValue)) return;
   const rolled = rule.damage.map(({ dice, sides, bonus }) =>

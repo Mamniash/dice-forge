@@ -355,7 +355,7 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
           </Typography>
         </Stack>
         <Stack direction="row" alignItems="center" gap={0.6} flexWrap={action?.kind ? "nowrap" : "wrap"} useFlexGap>
-          {outcome && !(action?.kind === "damage" && !decision) &&
+          {outcome && !(action?.kind === "damage" && !decision && diceCount > 0) &&
             <Typography fontSize={13} fontWeight={700} color={statusColor} noWrap sx={{ flexShrink: 0 }}>
               {outcome}
             </Typography>}
@@ -396,11 +396,11 @@ const ResultCard = memo(function ResultCard({ entry, gm, refresh, arriving, onRe
         }}>
           <span style={{ fontSize: total.length > 3 ? 72 / total.length : undefined }}>{total}</span>
         </Typography>
-        <Tooltip title="Воспроизвести анимацию"><span>
+        {!(action?.kind === "damage" && !diceCount) && <Tooltip title="Воспроизвести анимацию"><span>
           <IconButton size="small" aria-label="Воспроизвести анимацию" disabled={!entry.replay} onClick={() => onReplay(entry)}>
             <PlayCircleOutlineIcon sx={{ fontSize: 18 }} />
           </IconButton>
-        </span></Tooltip>
+        </span></Tooltip>}
       </Stack>}
     </Stack>
   </Paper>;
