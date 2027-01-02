@@ -5,6 +5,7 @@ import { createConditionHover } from "./conditionHover";
 import { conditionClicks } from "./conditionClicks";
 import { removeCondition } from "./conditions";
 import { blockedTool } from "./pause";
+import { targetSelection } from "./targetSelection";
 
 const tool = getPluginId("target");
 const mode = getPluginId("target-select");
@@ -174,7 +175,7 @@ async function trackMarkers() {
     }).finally(() => { writing--; });
   }
   return {
-    toggle, clicks, interactiveBadge, removableBadge,
+    toggle, clicks, interactiveBadge, removableBadge, selection: targetSelection(() => items),
     hoverBadge: (point: { x: number; y: number }) => tooltip.update(ready ? hitBadge(point) : undefined),
     clearBadge: tooltip.clear,
   };
@@ -191,13 +192,14 @@ export async function registerTargetTool() {
       });
     });
   }
-  const { toggle, clicks, interactiveBadge, removableBadge, hoverBadge, clearBadge } = await trackMarkers();
+  const { toggle, clicks, interactiveBadge, removableBadge, hoverBadge, clearBadge, selection } = await trackMarkers();
   const icons = [{ icon: "/target.svg", label: "Выбрать цель" }];
   let hover: Item | undefined;
   let hasPointer = false;
   let firstPressUntil = 0;
 
   function resetPointer() {
+    selection.clear();
     clicks.reset();
     clearBadge();
     hover = undefined;
@@ -214,8 +216,8 @@ export async function registerTargetTool() {
       { cursor: "move" },
     ],
     preventDrag: {},
-    onToolClick: (_, event) => !interactiveBadge(event.pointerPosition),
-    onToolDoubleClick: (_, event) => !interactiveBadge(event.pointerPosition),
+    onToolClick: (_, event) => !interactiveBadge(event.pointerPosition) && !selection.click(event),
+    onToolDoubleClick: (_, event) => !event.shiftKey && !interactiveBadge(event.pointerPosition),
     onToolMove: (_, event) => {
       hoverBadge(event.pointerPosition);
       hover = event.target;
@@ -226,6 +228,7 @@ export async function registerTargetTool() {
       firstPressUntil = 0;
     },
     onToolDown: (_, event) => {
+      if (!interactiveBadge(event.pointerPosition)) selection.down(event);
       clicks.down(removableBadge(event.pointerPosition));
       clearBadge();
       firstPressUntil = 0;
@@ -236,9 +239,18 @@ export async function registerTargetTool() {
       clicks.up(removableBadge(event.pointerPosition), performance.now());
       hover = event.target;
     },
-    onToolDragStart: clicks.reset,
-    onToolDragMove: clearBadge,
-    onToolDragEnd: (_, event) => { hover = event.target; },
+    onToolDragStart: (_, event) => {
+      clicks.reset();
+      selection.start(event);
+    },
+    onToolDragMove: (_, event) => {
+      clearBadge();
+      selection.move(event);
+    },
+    onToolDragEnd: (_, event) => {
+      selection.end(event);
+      hover = event.target;
+    },
     onToolDragCancel: resetPointer,
     onDeactivate: resetPointer,
     onKeyDown: (_, event) => {
@@ -248,7 +260,10 @@ export async function registerTargetTool() {
       else firstPressUntil = performance.now() + 350;
     },
   });
-  OBR.scene.onReadyChange(resetPointer);
+  OBR.scene.onReadyChange(() => {
+    selection.reset();
+    resetPointer();
+  });
 
   await OBR.tool.create({
     id: tool,
